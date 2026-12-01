@@ -1,4 +1,4 @@
-// Prospect Rank popup: status at a glance, the two switches, player lookup, and the CSV.
+// PropSpector popup: status at a glance, the two switches, player lookup, and the CSV.
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString();
 const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

@@ -45,6 +45,7 @@ const HISTORY = {
   'Rankings/fangraphs/2025r.csv': HEAD + 'Dario Vance,PIT,SS,12,1,60,2021,sa1\nJ.J. Okafor,STL,2B,,6,45,2024,sa2\n',
   'Rankings/fangraphs/2025u.csv': HEAD + 'Dario Vance,PIT,SS,2,1,60,2021,9001\nJ.J. Okafor,STL,2B,,4,45+,2024,sa2\n',
   'Rankings/README.md': 'not a ranking file',
+  '2025u.csv': HEAD + 'Dario Vance,PIT,SS,99,30,35,2021,sa1\n', // an older copy at the top level; Rankings/ wins
   'Rankings/mlb-pipeline/2025-preseason.csv': 'rank,org_rank,name,team,pos\n4,1,Dario Vance,PIT,SS\n,6,J.J. Okafor,STL,2B\n',
   'Rankings/other/2025r.csv': HEAD + 'Wrong Source,BOS,C,1,1,80,2020,x\n',
 };
@@ -84,10 +85,10 @@ const HISTORY = {
 
     const mgr = await ctx.newPage();
     await mgr.goto('chrome://extensions');
-    const id = await mgr.evaluate(async () => (await chrome.management.getAll()).find((e) => e.name === 'Prospect Rank for eBay').id)
+    const id = await mgr.evaluate(async () => (await chrome.management.getAll()).find((e) => e.name === 'PropSpector').id)
       .catch(() => null);
     assert.ok(id, 'extension loaded');
-    await mgr.goto(`chrome-extension://${id}/options.html`);
+    await mgr.goto(`chrome-extension://${id}/options.html?manual`);
 
     // Sync from the (stand-in) MLB pages; the open eBay tab updates without a reload.
     await mgr.click('#sync');
@@ -157,7 +158,7 @@ const HISTORY = {
     await page.waitForFunction(() => document.querySelectorAll('.prk-badge').length === 7);
 
     // Ranking history from the repository's yearly files, charted in the hover card.
-    await mgr.goto(`chrome-extension://${id}/options.html`);
+    await mgr.goto(`chrome-extension://${id}/options.html?manual`);
     await mgr.click('#hist-sync');
     await mgr.waitForFunction(() => /^(Loaded|History not loaded)/.test(document.getElementById('hist-status').textContent));
     assert.strictEqual(await mgr.locator('#hist-status').innerText(),
@@ -181,13 +182,13 @@ const HISTORY = {
     // Sold prices: browsing eBay's Sold results saves each sold listing of a ranked player.
     const sold = await ctx.newPage();
     await sold.goto('https://www.ebay.com/sch/i.html?_nkw=bowman+auto&LH_Sold=1&LH_Complete=1');
-    await mgr.goto(`chrome-extension://${id}/options.html`);
+    await mgr.goto(`chrome-extension://${id}/options.html?manual`);
     // The page says when it is done.
     await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast') || {}).textContent || ''));
-    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'Prospect Rank: ✓ saved 3 sold listings from this page (4 new). Safe to move on.');
+    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (4 new). Safe to move on.');
     await sold.reload();
     await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast') || {}).textContent || ''));
-    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'Prospect Rank: ✓ saved 3 sold listings from this page (0 new). Safe to move on.');
+    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (0 new). Safe to move on.');
     if (process.argv[4]) await sold.screenshot({ path: process.argv[4] });
     await mgr.waitForFunction(() => /^4 sold listings saved for 3 players/.test(document.getElementById('sales-current').textContent));
     const saved = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(d.sales))));
@@ -236,7 +237,7 @@ const HISTORY = {
     const after = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(Object.keys(d.sales).length))));
     assert.strictEqual(after, 4, 'nothing saved while switched off');
     if (process.argv[3]) {
-      await mgr.goto(`chrome-extension://${id}/options.html`);
+      await mgr.goto(`chrome-extension://${id}/options.html?manual`);
       await mgr.setViewportSize({ width: 820, height: 1400 });
       await mgr.locator('#sales').scrollIntoViewIfNeeded();
       await mgr.screenshot({ path: process.argv[3], fullPage: false });
@@ -244,10 +245,10 @@ const HISTORY = {
     if (process.env.PRK_SHOTS) {
       const dir = process.env.PRK_SHOTS;
       await mgr.setViewportSize({ width: 1280, height: 900 });
-      await mgr.goto(`chrome-extension://${id}/options.html`);
+      await mgr.goto(`chrome-extension://${id}/options.html?manual`);
       await mgr.waitForTimeout(400);
       await mgr.screenshot({ path: path.join(dir, 'settings-overview.png') });
-      await mgr.goto(`chrome-extension://${id}/options.html#rankings`);
+      await mgr.goto(`chrome-extension://${id}/options.html?manual#rankings`);
       await mgr.waitForTimeout(400);
       await mgr.screenshot({ path: path.join(dir, 'settings-rankings.png') });
       await mgr.setViewportSize({ width: 380, height: 600 });

@@ -1,4 +1,4 @@
-// Prospect Rank settings page: overview, rankings, sold prices, list dates and settings.
+// PropSpector settings page: overview, rankings, sold prices, list dates and settings.
 const $ = (id) => document.getElementById(id);
 const all = (sel) => [...document.querySelectorAll(sel)];
 const fmt = (n) => Number(n).toLocaleString();
@@ -367,4 +367,15 @@ $('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
 chrome.storage.onChanged.addListener((changes) => {
   if (KEYS.some((k) => changes[k])) load();
 });
+
+// First open: load whichever rankings are missing, without waiting for a click.
+// (?manual skips this, for testing the buttons themselves.)
+function autoLoad() {
+  if (/[?&]manual\b/.test(location.search)) return;
+  chrome.storage.local.get(['mlb', 'history'], ({ mlb, history }) => {
+    if (!mlb) syncMlb($('sync'));
+    if (!history) syncHistory();
+  });
+}
 load();
+autoLoad();

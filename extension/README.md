@@ -1,4 +1,4 @@
-# Prospect Rank for eBay
+# PropSpector
 
 A Chrome extension that puts a prospect's rankings in front of eBay card
 listing titles, from two sources side by side: **MLB Pipeline** and
@@ -16,8 +16,9 @@ It has no build step. Historical ranking files live in `../Rankings/`.
 1. Download this repository (**Code > Download ZIP** on GitHub), unzip it, and find the `extension/` folder.
 2. Open `chrome://extensions`, switch on **Developer mode**, choose
    **Load unpacked**, and pick the folder.
-3. Click the extension's icon, then **Open settings**, and follow the four
-   steps under **Getting started** on the Overview.
+3. Click the extension's icon, then **Open settings**. The first time it opens
+   it loads MLB Pipeline and the FanGraphs history by itself; then follow the
+   remaining steps under **Getting started** on the Overview.
 
 ## Where things are
 
@@ -81,8 +82,11 @@ History comes from the yearly files in this repository's `Rankings/` folder,
 named `<year>r.csv` (Report) and `<year>u.csv` (Updated); see
 [`../Rankings/README.md`](../Rankings/README.md). Under *Rankings*:
 
-- **Load from GitHub** reads the files from `barter7/PropSpect` at `main`, or
-  the repository and branch set under *Settings*, and re-reads them weekly.
+- **Load from GitHub** reads every `<year>r.csv` / `<year>u.csv` in
+  `barter7/PropSpect` at `main` (or the repository and branch set under
+  *Settings*), wherever it sits, preferring the copy under `Rankings/` when a
+  year is in two places. It runs by itself the first time the settings page
+  opens, and re-reads the files weekly.
 - **Load files…** builds the same history from files you pick, without GitHub.
 
 Either way the newest list also becomes the FanGraphs part of the badge.

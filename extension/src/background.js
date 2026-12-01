@@ -31,8 +31,9 @@ async function sync() {
   return { count: players.length, top100: players.filter((p) => p.rank != null).length, errors };
 }
 
-// Reads every <year>r / <year>u CSV under Rankings/ (except the other sources' folders)
-// and builds the per-player history. The newest snapshot also becomes the FanGraphs list.
+// Reads every <year>r / <year>u CSV in the repository (outside the MLB and other-source folders),
+// preferring the copy under Rankings/ when a year file is in two places, and builds the
+// per-player history. The newest list for each club also becomes the FanGraphs list.
 async function syncHistory(auto) {
   const { REPO, REF } = await historySource();
   const get = async (url) => {
@@ -41,20 +42,29 @@ async function syncHistory(auto) {
     return res;
   };
   const tree = await (await get(`https://api.github.com/repos/${REPO}/git/trees/${REF}?recursive=1`)).json();
-  const paths = (tree.tree || []).map((t) => (t.type === 'blob' ? t.path : ''))
-    .filter((p) => /^Rankings\/.+\.csv$/i.test(p) && !/^Rankings\/(mlb-pipeline|other)\//i.test(p) && ProspectHistory.parseFileName(p));
-  if (!paths.length) throw new Error(`no <year>r.csv or <year>u.csv files found under Rankings/ on ${REPO}@${REF}`);
-  const files = [];
+  const blobs = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path);
+  const byName = new Map();
+  for (const p of blobs) {
+    if (!/\.csv$/i.test(p) || /(^|\/)(mlb-pipeline|other)\//i.test(p) || !ProspectHistory.parseFileName(p)) continue;
+    const name = p.split('/').pop().toLowerCase();
+    const prev = byName.get(name);
+    if (!prev || (/^Rankings\//i.test(p) && !/^Rankings\//i.test(prev))) byName.set(name, p);
+  }
+  const fgPaths = [...byName.values()];
+  if (!fgPaths.length) throw new Error(`no <year>r.csv or <year>u.csv files found in ${REPO} (branch ${REF})`);
   // Past MLB Pipeline lists: Rankings/mlb-pipeline/<year>-preseason.csv and <YYYY-MM-DD>.csv.
-  for (const t of tree.tree || []) {
-    if (t.type !== 'blob' || !/^Rankings\/mlb-pipeline\/.+\.csv$/i.test(t.path) || !ProspectAsOf.mlbLabel(t.path)) continue;
-    const url = `https://raw.githubusercontent.com/${REPO}/${REF}/${t.path.split('/').map(encodeURIComponent).join('/')}`;
-    files.push({ name: t.path, text: await (await get(url)).text() });
-  }
-  for (const path of paths) {
-    const url = `https://raw.githubusercontent.com/${REPO}/${REF}/${path.split('/').map(encodeURIComponent).join('/')}`;
-    files.push({ name: path, text: await (await get(url)).text() });
-  }
+  const mlbPaths = blobs.filter((p) => /^Rankings\/mlb-pipeline\/.+\.csv$/i.test(p) && ProspectAsOf.mlbLabel(p));
+  const paths = [...mlbPaths, ...fgPaths];
+  const files = new Array(paths.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < paths.length) {
+      const i = next++;
+      const url = `https://raw.githubusercontent.com/${REPO}/${REF}/${paths[i].split('/').map(encodeURIComponent).join('/')}`;
+      files[i] = { name: paths[i], text: await (await get(url)).text() };
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
   return saveHistory(files, 'GitHub', auto);
 }
 

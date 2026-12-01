@@ -139,7 +139,7 @@
       toast = document.createElement('div');
       toast.className = 'prk-toast';
       toast.setAttribute('role', 'status');
-      toast.title = 'Prospect Rank. Click to hide.';
+      toast.title = 'PropSpector. Click to hide.';
       toast.addEventListener('click', () => { toast.hidden = true; });
       document.body.appendChild(toast);
     }
@@ -148,15 +148,15 @@
   }
   function showLooking() {
     if (!isSoldPage || !saveSales || !list || pageKeys.size) return;
-    setToast('Prospect Rank: reading sold listings…', 'busy');
+    setToast('PropSpector: reading sold listings…', 'busy');
     clearTimeout(lookTimer);
     lookTimer = setTimeout(() => {
-      if (!pageKeys.size && !pending.size) setToast('Prospect Rank: no sold listings of ranked players on this page.', 'none');
+      if (!pageKeys.size && !pending.size) setToast('PropSpector: no sold listings of ranked players on this page.', 'none');
     }, 2500);
   }
   function showSaved() {
     const listings = new Set([...pageKeys].map((k) => k.split('|')[0])).size;
-    setToast(`Prospect Rank: ✓ saved ${listings} sold listing${listings === 1 ? '' : 's'} from this page` +
+    setToast(`PropSpector: ✓ saved ${listings} sold listing${listings === 1 ? '' : 's'} from this page` +
       ` (${pageNew} new). Safe to move on.`, 'done');
   }
 
@@ -171,7 +171,7 @@
       const r = ProspectSales.record(found.sale, { id: found.id, url: found.url, title, page: found.page }, p);
       pending.set(r.key, r);
     }
-    if (toast && toast.dataset.state !== 'done') setToast('Prospect Rank: saving sold listings…', 'busy');
+    if (toast && toast.dataset.state !== 'done') setToast('PropSpector: saving sold listings…', 'busy');
     clearTimeout(flushTimer);
     flushTimer = setTimeout(flushSales, 800);
   }
@@ -189,7 +189,7 @@
         all[r.key] = old ? Object.assign({}, old, r, { saved_at: old.saved_at }) : r;
       }
       chrome.storage.local.set({ sales: all }, () => {
-        if (chrome.runtime.lastError) setToast('Prospect Rank: could not save sold listings (' + chrome.runtime.lastError.message + ').', 'none');
+        if (chrome.runtime.lastError) setToast('PropSpector: could not save sold listings (' + chrome.runtime.lastError.message + ').', 'none');
         else showSaved();
       });
     });
