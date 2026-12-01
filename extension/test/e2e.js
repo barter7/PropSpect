@@ -45,6 +45,10 @@ const HISTORY = {
   'Rankings/fangraphs/2025r.csv': HEAD + 'Dario Vance,PIT,SS,12,1,60,2021,sa1\nJ.J. Okafor,STL,2B,,6,45,2024,sa2\n',
   'Rankings/fangraphs/2025u.csv': HEAD + 'Dario Vance,PIT,SS,2,1,60,2021,9001\nJ.J. Okafor,STL,2B,,4,45+,2024,sa2\n',
   'Rankings/README.md': 'not a ranking file',
+  // Another user's shared sales: one listing this browser also saves, and one it doesn't.
+  'Sales/sales-2026-11-25-abcde.csv': 'sold_date,player,team,pos,price,currency,format,title,url,item_id,saved_at\n' +
+    '2026-11-20,Dario Vance,PIT,SS,1234.56,$,Auction,2025 Bowman Chrome 1st Dario Vance Auto /99 PSA 10,https://www.ebay.com/itm/356000000001,356000000001,2026-11-24T00:00:00Z\n' +
+    '2026-11-18,J.J. Okafor,STL,2B,61.00,$,Buy It Now,2025 Bowman Draft J.J. Okafor Chrome Blue /150,https://www.ebay.com/itm/356000000077,356000000077,2026-11-24T00:00:00Z\n',
   '2025u.csv': HEAD + 'Dario Vance,PIT,SS,99,30,35,2021,sa1\n', // an older copy at the top level; Rankings/ wins
   'Rankings/mlb-pipeline/2025-preseason.csv': 'rank,org_rank,name,team,pos\n4,1,Dario Vance,PIT,SS\n,6,J.J. Okafor,STL,2B\n',
   'Rankings/other/2025r.csv': HEAD + 'Wrong Source,BOS,C,1,1,80,2020,x\n',
@@ -78,6 +82,7 @@ const HISTORY = {
       const p = decodeURIComponent(new URL(route.request().url()).pathname).split('/').slice(4).join('/');
       return HISTORY[p] ? route.fulfill({ contentType: 'text/plain', body: HISTORY[p] }) : route.fulfill({ status: 404, body: '' });
     });
+    await ctx.route(/^https:\/\/github\.com\//, (route) => route.fulfill({ contentType: 'text/html', body: '<title>GitHub upload</title>' }));
     const page = await ctx.newPage();
     await page.goto('https://www.ebay.com/sch/i.html?_nkw=bowman+chrome+auto');
     await page.waitForTimeout(1200);
@@ -185,7 +190,7 @@ const HISTORY = {
     await mgr.goto(`chrome-extension://${id}/options.html?manual`);
     // The page says when it is done.
     await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast') || {}).textContent || ''));
-    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (4 new). Safe to move on.');
+    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (3 new). Safe to move on.');
     await sold.reload();
     await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast') || {}).textContent || ''));
     assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (0 new). Safe to move on.');
@@ -242,6 +247,28 @@ const HISTORY = {
       await mgr.locator('#sales').scrollIntoViewIfNeeded();
       await mgr.screenshot({ path: process.argv[3], fullPage: false });
     }
+    // Shared sales: loading the repository's Sales/ folder adds the listing this browser didn't have.
+    await mgr.goto(`chrome-extension://${id}/options.html?manual`);
+    await mgr.click('#pool-sync');
+    await mgr.waitForFunction(() => /^(Read|Shared sales not loaded)/.test(document.getElementById('pool-status').textContent));
+    assert.strictEqual(await mgr.locator('#pool-status').innerText(), 'Read 2 sales from 1 shared file; 1 new to you.');
+    assert.match(await mgr.locator('#pool-current').innerText(), /^4 saved by you, 1 from others\./);
+    assert.match(await mgr.locator('#sales-rows').innerText(), /J\.J\. Okafor \(STL\)[\s\S]*· shared/);
+    // Share my sales: only this browser's own sales, then GitHub's upload page for Sales/.
+    const [shareDl, uploadPage] = await Promise.all([mgr.waitForEvent('download'), ctx.waitForEvent('page'), mgr.click('#pool-share')]);
+    const shared = fs.readFileSync(await shareDl.path(), 'utf8').trim().split('\n');
+    assert.strictEqual(shared.length, 1 + 4, 'header plus the four sales this browser saved');
+    assert.match(shareDl.suggestedFilename(), /^sales-\d{4}-\d{2}-\d{2}-[a-z0-9]+\.csv$/);
+    await uploadPage.waitForLoadState();
+    assert.strictEqual(uploadPage.url(), 'https://github.com/barter7/PropSpect/upload/main/Sales');
+    await uploadPage.close();
+    // Importing the same file again adds nothing.
+    const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'prk-pool-'));
+    fs.writeFileSync(path.join(tmp2, 'again.csv'), HISTORY['Sales/sales-2026-11-25-abcde.csv']);
+    await mgr.setInputFiles('#pool-file', path.join(tmp2, 'again.csv'));
+    await mgr.waitForFunction(() => /^Read 2 sales; 0 new\./.test(document.getElementById('pool-status').textContent));
+    fs.rmSync(tmp2, { recursive: true, force: true });
+
     if (process.env.PRK_SHOTS) {
       const dir = process.env.PRK_SHOTS;
       await mgr.setViewportSize({ width: 1280, height: 900 });

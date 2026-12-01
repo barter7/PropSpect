@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PropSpector",
-  "version": "1.0.1",
-  "description": "Shows baseball prospects' MLB Pipeline and FanGraphs rankings on eBay card listings, and saves sold prices with each player's ranks on the sale date.",
+  "version": "1.1.0",
+  "description": "Shows MLB Pipeline and FanGraphs prospect rankings on eBay card listings and logs sold prices, shared across users.",
   "permissions": [
     "storage",
     "unlimitedStorage",
@@ -10,7 +10,11 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "PropSpector"
+    "default_title": "PropSpector",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   },
   "options_page": "options.html",
   "content_scripts": [
@@ -42,5 +46,11 @@
   ],
   "background": {
     "service_worker": "src/background.js"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }

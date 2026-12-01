@@ -173,3 +173,4 @@ ul.results li.has-history { cursor: pointer; }
 ul.results li.has-history:hover { border-color: var(--muted); }
 ul.results li.muted { text-align: center; }
 ul.results .prk-chart { margin: 8px 0 4px; }
+img.mark { background: none; display: block; }

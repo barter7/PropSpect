@@ -131,7 +131,7 @@
   // A small note in the corner of a Sold page that says what this tab has saved, so you know when it is done.
   const isSoldPage = /[?&](LH_Sold|LH_Complete)=1/.test(location.search);
   const pageKeys = new Set();
-  let pageNew = 0;
+  const pageNewItems = new Set(); // listings new to this browser, seen on this page
   let toast = null;
   let lookTimer = null;
   function setToast(text, state) {
@@ -157,7 +157,7 @@
   function showSaved() {
     const listings = new Set([...pageKeys].map((k) => k.split('|')[0])).size;
     setToast(`PropSpector: ✓ saved ${listings} sold listing${listings === 1 ? '' : 's'} from this page` +
-      ` (${pageNew} new). Safe to move on.`, 'done');
+      ` (${pageNewItems.size} new). Safe to move on.`, 'done');
   }
 
   const pending = new Map();
@@ -183,7 +183,7 @@
       const all = sales || {};
       for (const r of batch) {
         const old = all[r.key];
-        if (!old && !pageKeys.has(r.key)) pageNew++;
+        if (!old && !pageKeys.has(r.key)) pageNewItems.add(r.item_id);
         pageKeys.add(r.key);
         // Keep when it was first saved; take the newer reading of everything else.
         all[r.key] = old ? Object.assign({}, old, r, { saved_at: old.saved_at }) : r;

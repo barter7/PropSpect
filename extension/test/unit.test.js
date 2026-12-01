@@ -292,3 +292,28 @@ test('reads the grading company, grade and autograph grade', () => {
   assert.deepStrictEqual(g('2024 Bowman Chrome 1st Auto Raw /499'), [false, '', '', '', 499]);
 });
 
+
+test('reads shared sales CSVs back, merges without duplicates, and prices only US dollars', () => {
+  const p = { name: 'Dario Vance', team: 'PIT', pos: 'SS', mlb: { rank: 1, orgRank: 1 }, fg: { fv: '60', rank: 2, orgRank: 1 } };
+  const mine = [
+    Sales.record({ soldDate: '2026-11-20', price: 100, currency: '$', format: 'Auction', bids: 3, shipping: 0 },
+      { id: '356000000001', url: 'u', title: '2025 Bowman Chrome Dario Vance "Auto", /99', page: 'search' }, p, 0),
+    Sales.record({ soldDate: '2026-11-21', price: 80, currency: 'C$', format: 'Buy It Now' }, { id: '356000000002', url: 'u', title: 't', page: 'search' }, p, 0),
+  ];
+  const back = Sales.fromCsv(Sales.toCsv(mine), 'pool');
+  assert.strictEqual(back.records.length, 2);
+  const r = back.records.find((x) => x.item_id === '356000000001');
+  assert.deepStrictEqual([r.key, r.price, r.currency, r.title, r.fg_fv, r.mlb_rank, r.origin], ['356000000001|Dario Vance', 100, '$', '2025 Bowman Chrome Dario Vance "Auto", /99', '60', 1, 'pool']);
+  // The C$ sale counts but is not priced.
+  const sum = Sales.summarize(back.records);
+  assert.deepStrictEqual([sum.count, sum.priced, sum.median], [2, 1, 100]);
+  // Merging keeps what is already saved and adds the rest.
+  const saved = { [mine[0].key]: mine[0] };
+  const merged = Sales.merge(saved, back.records);
+  assert.strictEqual(merged.added, 1);
+  assert.strictEqual(merged.sales[mine[0].key], mine[0], 'own record kept');
+  assert.deepStrictEqual(Sales.ownSales(Object.values(merged.sales)).map((x) => x.item_id), ['356000000001']);
+  assert.throws(() => Sales.fromCsv('a,b\n1,2'), /not a PropSpector sales CSV/);
+  const bad = Sales.fromCsv('item_id,player,price\nabc,Someone,5\n356000000009,,5\n356000000010,Kai Sato,x\n');
+  assert.deepStrictEqual([bad.records.length, bad.skipped], [0, 3]);
+});

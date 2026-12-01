@@ -148,6 +148,35 @@ The page reading (`src/sales.js`) is written against eBay's sold-results
 layout as of late 2026 and tested on a stand-in page; if eBay changes its
 markup, sales may stop saving until it is updated.
 
+## Sharing sales across users
+
+Sales are pooled through the repository's [`Sales/`](../Sales/) folder.
+Under *Sold prices > Shared sales* on the settings page:
+
+- **Load shared sales** reads every CSV in `Sales/` and adds the listings you
+  don't have yet (matched by eBay item and player, so a sale shared by several
+  people counts once). It also runs the first time the settings page opens,
+  then weekly.
+- **Share my sales** downloads only the sales your browser saved itself and
+  opens GitHub's upload page for `Sales/`; drop the file there and commit.
+  Without write access, GitHub offers a pull request instead.
+- **Add sales from a CSV…** merges any PropSpector CSV by hand.
+
+Everyone's hover-card medians and CSV then include the pooled sales; the sales
+table marks them "shared". `node tools/merge-sales.js` builds
+`Sales/pooled.csv` for the dashboard. Medians are in US dollars: sales from
+eBay.ca or eBay.co.uk are kept but not priced.
+
+GitHub allows 60 anonymous API requests an hour from one network; PropSpector
+uses one listing for both history and shared sales, so a normal week needs a
+handful.
+
+## Publishing
+
+`store/` holds the Chrome Web Store listing text, privacy policy, screenshots
+and promo tile; `python3 tools/package-extension.py` builds the upload zip in
+`dist/`, and `python3 tools/draw-icons.py` redraws the icons.
+
 ## Matching
 
 A badge appears only when a player's full name is in the title. Case,

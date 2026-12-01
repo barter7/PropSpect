@@ -52,7 +52,8 @@ function draw() {
     $('download').disabled = !n;
     $('st-mlb').textContent = mlb ? `${fmt(mlb.players.length)} players · ${day(mlb.updatedAt)}` : 'Not synced';
     $('st-fg').textContent = fg ? `${fmt(fg.players.length)} players · ${fg.label || 'import'}` : 'Not loaded';
-    $('st-sales').textContent = n ? `${fmt(n)} saved` : 'None saved';
+    const own = ProspectSales.ownSales(Object.values(sales || {})).length;
+    $('st-sales').textContent = n ? `${fmt(n)} saved (${fmt(own)} yours)` : 'None saved';
     const ready = $('ready');
     if (!players.length) { ready.className = 'pill off'; ready.textContent = 'Not set up'; }
     else if (enabled === false) { ready.className = 'pill warn'; ready.textContent = 'Badges off'; }

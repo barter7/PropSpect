@@ -30,7 +30,7 @@ function cells(tr, values, classes = []) {
 }
 
 // ---------- drawing ----------
-const KEYS = ['mlb', 'fg', 'history', 'sales', 'mlbSnaps', 'listDates', 'enabled', 'saveSales', 'historySource', 'lastExport'];
+const KEYS = ['mlb', 'fg', 'history', 'sales', 'mlbSnaps', 'listDates', 'enabled', 'saveSales', 'historySource', 'lastExport', 'pool'];
 function load() {
   chrome.storage.local.get(KEYS, (data) => {
     state = data;
@@ -72,7 +72,8 @@ function drawOverview() {
   setPill('sales-pill', saved.length ? 'ok' : 'off', saved.length ? (state.saveSales === false ? 'Saving paused' : 'Saving on') : 'None yet');
   if (saved.length && state.saveSales === false) $('sales-pill').className = 'pill warn';
   $('sales-count-big').textContent = saved.length ? fmt(saved.length) : '—';
-  $('sales-note').textContent = saved.length ? `sales of ${fmt(players)} players` : "Saved from eBay's Sold results";
+  const own = ProspectSales.ownSales(saved).length;
+  $('sales-note').textContent = saved.length ? `sales of ${fmt(players)} players · ${fmt(own)} yours, ${fmt(saved.length - own)} shared` : "Saved from eBay's Sold results";
   $('nav-rankings').textContent = mlb || fg ? fmt(ProspectMatch.combine(mlb, fg).length) : '';
   $('nav-sales').textContent = saved.length ? fmt(saved.length) : '';
   // Checklist
@@ -140,6 +141,11 @@ function drawSales() {
   $('sales-current').textContent = saved.length
     ? `${fmt(saved.length)} sold listings saved for ${fmt(players)} players.`
     : 'No sold listings saved yet.';
+  const own = ProspectSales.ownSales(saved).length;
+  const pool = state.pool;
+  $('pool-current').textContent = `${fmt(own)} saved by you, ${fmt(saved.length - own)} from others.` +
+    (pool ? ` Shared sales last loaded ${when({ updatedAt: pool.at })} from ${pool.files} file${pool.files === 1 ? '' : 's'} in ${pool.repo}.` : ' Shared sales not loaded yet.');
+  $('pool-share').disabled = !own;
   $('sales-download').disabled = $('sales-clear').disabled = !saved.length;
   $('sales-wrap').hidden = !saved.length;
   $('sales-empty').hidden = !!saved.length;
@@ -156,7 +162,8 @@ function drawSales() {
     const thenText = [then.fg_fv_at_sale ? `${then.fg_fv_at_sale} FV (${then.fg_list_at_sale})` : then.fg_list_at_sale ? `not on FG ${then.fg_list_at_sale}` : '',
       then.mlb_rank_at_sale != null ? `MLB #${then.mlb_rank_at_sale}` : then.mlb_org_rank_at_sale != null ? `MLB org #${then.mlb_org_rank_at_sale}` : ''].filter(Boolean).join(' · ');
     const price = `${r.currency || '$'}${r.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    cells(tr, [r.sold_date, `${r.player} (${r.team})`, price, card, r.format + (r.note ? ' *' : ''), thenText],
+    const who = r.origin === 'pool' ? ' · shared' : r.origin === 'import' ? ' · imported' : '';
+    cells(tr, [r.sold_date, `${r.player} (${r.team})`, price, card, r.format + (r.note ? ' *' : '') + who, thenText],
       ['nowrap', '', 'r nowrap', '', 'nowrap', '']);
     const td = document.createElement('td');
     const a = document.createElement('a');
@@ -342,6 +349,56 @@ $('sales-clear').addEventListener('click', () => {
   chrome.storage.local.remove('sales', () => { $('sales-status').textContent = 'All saved sales removed.'; });
 });
 
+// Shared sales.
+function poolDone(res) {
+  $('pool-sync').disabled = false;
+  $('pool-status').textContent = res && res.ok
+    ? `Read ${fmt(res.rows)} sales from ${res.files} shared file${res.files === 1 ? '' : 's'}; ${fmt(res.added)} new to you.` +
+      (res.failed.length ? ` Could not read: ${res.failed.join('; ')}.` : '')
+    : 'Shared sales not loaded: ' + ((res && res.error) || 'no response') + '.';
+}
+function syncPool() {
+  $('pool-sync').disabled = true;
+  $('pool-status').textContent = 'Reading shared sales from GitHub…';
+  chrome.runtime.sendMessage({ type: 'prk-pool-sync' }, poolDone);
+}
+$('pool-sync').addEventListener('click', syncPool);
+$('pool-file').addEventListener('change', async (e) => {
+  let added = 0, rows = 0;
+  const problems = [];
+  for (const f of e.target.files) {
+    try {
+      const got = ProspectSales.fromCsv(await f.text(), 'import');
+      rows += got.records.length;
+      const { sales } = await chrome.storage.local.get('sales');
+      const merged = ProspectSales.merge(sales, got.records);
+      added += merged.added;
+      await chrome.storage.local.set({ sales: merged.sales });
+    } catch (err) { problems.push(`${f.name}: ${err.message}`); }
+  }
+  $('pool-status').textContent = `Read ${fmt(rows)} sales; ${fmt(added)} new.` + (problems.length ? ` ${problems.join('; ')}.` : '');
+  e.target.value = '';
+});
+$('pool-share').addEventListener('click', () => {
+  chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates', 'historySource'], ({ sales, history, mlbSnaps, listDates, historySource }) => {
+    const own = ProspectSales.ownSales(Object.values(sales || {}));
+    if (!own.length) return;
+    const ctx = { history: history || null, mlbSnaps: mlbSnaps || null, overrides: listDates || {} };
+    const blob = new Blob([ProspectSales.toCsv(own, ctx)], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    // A random tag keeps two people's files from having the same name.
+    a.download = `sales-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 7)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const src = historySource || {};
+    const repo = src.repo || DEFAULT_REPO, ref = src.ref || DEFAULT_REF;
+    window.open(`https://github.com/${repo}/upload/${encodeURIComponent(ref)}/Sales`, '_blank', 'noopener');
+    $('pool-status').textContent = `Downloaded ${fmt(own.length)} of your sales as ${a.download}. On the GitHub page that opened, drop the file in and commit.`;
+  });
+});
+
 // Settings.
 $('opt-enabled').addEventListener('change', (e) => chrome.storage.local.set({ enabled: e.target.checked }));
 $('opt-save').addEventListener('change', (e) => chrome.storage.local.set({ saveSales: e.target.checked }));
@@ -372,9 +429,10 @@ chrome.storage.onChanged.addListener((changes) => {
 // (?manual skips this, for testing the buttons themselves.)
 function autoLoad() {
   if (/[?&]manual\b/.test(location.search)) return;
-  chrome.storage.local.get(['mlb', 'history'], ({ mlb, history }) => {
+  chrome.storage.local.get(['mlb', 'history', 'pool'], ({ mlb, history, pool }) => {
     if (!mlb) syncMlb($('sync'));
     if (!history) syncHistory();
+    if (!pool) syncPool();
   });
 }
 load();

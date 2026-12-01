@@ -138,11 +138,14 @@
     return [COLUMNS.join(','), ...rows.map((r) => COLUMNS.map((c) => cell(r[c])).join(','))].join('\n') + '\n';
   }
 
+  // Prices are compared only in US dollars: eBay.ca and eBay.co.uk sales (C$, £) are kept but not priced.
+  const isUsd = (r) => !r.currency || r.currency === '$' || r.currency === 'US$';
+
   // Count, median and latest sale for one player's records. Best Offer sales show only
-  // the asking price, so they are counted but left out of the prices.
+  // the asking price, and other currencies don't compare, so both are counted but not priced.
   function summarize(records) {
     if (!records.length) return null;
-    const priced = records.filter((r) => r.format !== 'Best Offer');
+    const priced = records.filter((r) => r.format !== 'Best Offer' && isUsd(r));
     const prices = priced.map((r) => r.price).sort((a, b) => a - b);
     if (!prices.length) return { count: records.length, priced: 0, median: null, low: null, high: null, last: null };
     const mid = (prices[Math.floor((prices.length - 1) / 2)] + prices[Math.ceil((prices.length - 1) / 2)]) / 2;
@@ -150,7 +153,87 @@
     return { count: records.length, priced: prices.length, median: mid, low: prices[0], high: prices[prices.length - 1], last };
   }
 
-  const api = { parseDate, parsePrice, parseCard, parseItemPage, itemId, record, toCsv, summarize, withCard, COLUMNS, AT_SALE_COLUMNS };
+  // ---- Sharing: a sales CSV (this file's own export, from anyone) back into records, and merging ----
+  // Splits CSV text into rows; quoted cells may hold commas, quotes and line breaks.
+  function readCsv(text) {
+    const rows = [];
+    let row = [], cur = '', quoted = false;
+    const s = String(text || '').replace(/^\uFEFF/, '');
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (quoted) {
+        if (ch === '"' && s[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') quoted = false; else cur += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { row.push(cur); cur = ''; }
+      else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (ch !== '\r') cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter((r) => r.some((c) => c !== ''));
+  }
+  const numOrNull = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+
+  // Records from a sales CSV. Card fields and sale-date ranks are worked out again on export, so only
+  // what was seen on eBay (and the ranks shown when saved) is kept. Rows missing an item id, player or price are skipped.
+  function fromCsv(text, origin) {
+    const rows = readCsv(text);
+    if (!rows.length) return { records: [], skipped: 0 };
+    const head = rows[0].map((h) => h.trim());
+    const at = (row, name) => { const i = head.indexOf(name); return i < 0 ? '' : (row[i] || '').trim(); };
+    if (!head.includes('item_id') || !head.includes('player') || !head.includes('price')) throw new Error('not a PropSpector sales CSV (it needs item_id, player and price columns)');
+    const records = [];
+    let skipped = 0;
+    for (const row of rows.slice(1)) {
+      const id = at(row, 'item_id'), player = at(row, 'player'), price = numOrNull(at(row, 'price'));
+      if (!/^\d{6,}$/.test(id) || !player || price == null) { skipped++; continue; }
+      const either = (a, b) => (at(row, a) !== '' ? at(row, a) : at(row, b));
+      records.push({
+        key: `${id}|${player}`,
+        item_id: id,
+        sold_date: /^\d{4}-\d{2}-\d{2}$/.test(at(row, 'sold_date')) ? at(row, 'sold_date') : '',
+        price,
+        currency: at(row, 'currency') || '$',
+        shipping: numOrNull(at(row, 'shipping')),
+        format: at(row, 'format'),
+        note: at(row, 'note'),
+        bids: numOrNull(at(row, 'bids')),
+        player,
+        team: at(row, 'team'),
+        pos: at(row, 'pos'),
+        mlb_rank: numOrNull(either('mlb_rank_when_saved', 'mlb_rank')),
+        mlb_org_rank: numOrNull(either('mlb_org_rank_when_saved', 'mlb_org_rank')),
+        fg_fv: either('fg_fv_when_saved', 'fg_fv'),
+        fg_rank: numOrNull(either('fg_rank_when_saved', 'fg_rank')),
+        fg_org_rank: numOrNull(either('fg_org_rank_when_saved', 'fg_org_rank')),
+        title: at(row, 'title'),
+        url: `https://www.ebay.com/itm/${id}`,
+        source_url: at(row, 'url'),
+        page: 'import',
+        saved_at: at(row, 'saved_at') || new Date().toISOString(),
+        origin: origin || 'import',
+      });
+    }
+    return { records, skipped };
+  }
+
+  // Adds records to a saved set (keyed by item and player). A listing already saved keeps its own
+  // record; a new one is added. Returns the merged set and how many were new.
+  function merge(saved, incoming) {
+    const out = Object.assign({}, saved || {});
+    let added = 0;
+    for (const r of incoming) {
+      if (out[r.key]) continue;
+      out[r.key] = r;
+      added++;
+    }
+    return { sales: out, added };
+  }
+
+  // The sales this browser saved itself (not ones loaded from others), for sharing.
+  const ownSales = (records) => records.filter((r) => !r.origin || r.origin === 'browsed');
+
+  const api = { parseDate, parsePrice, parseCard, parseItemPage, itemId, record, toCsv, summarize, withCard, COLUMNS, AT_SALE_COLUMNS,
+    isUsd, readCsv, fromCsv, merge, ownSales };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectSales = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,5 +1,5 @@
 // Fetches MLB Pipeline rankings and the FanGraphs history files on request, and refreshes both weekly.
-importScripts('match.js', 'parse.js', 'history.js', 'asof.js', 'mlb.js');
+importScripts('match.js', 'parse.js', 'history.js', 'asof.js', 'mlb.js', 'cards.js', 'sales.js');
 
 // Where the yearly FanGraphs files live: Rankings/ in this repository and branch, unless the
 // settings page names another (historySource: { repo, ref }).
@@ -31,6 +31,25 @@ async function sync() {
   return { count: players.length, top100: players.filter((p) => p.rank != null).length, errors };
 }
 
+// The repository's file list, from GitHub's API. Kept for ten minutes so loading history and shared
+// sales together asks once: GitHub allows 60 anonymous requests an hour from one address.
+let treeCache = null;
+async function repoTree(REPO, REF) {
+  const key = `${REPO}@${REF}`;
+  if (treeCache && treeCache.key === key && Date.now() - treeCache.at < 10 * 60 * 1000) return treeCache.tree;
+  const res = await fetch(`https://api.github.com/repos/${REPO}/git/trees/${encodeURIComponent(REF)}?recursive=1`, { credentials: 'omit' });
+  if (res.status === 403 || res.status === 429) {
+    const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
+    const mins = reset ? Math.max(1, Math.ceil((reset - Date.now()) / 60000)) : 60;
+    throw new Error(`GitHub's limit on requests from this network was reached; try again in about ${mins} minute${mins === 1 ? '' : 's'}`);
+  }
+  if (res.status === 404) throw new Error(`GitHub has no repository ${REPO} with a branch ${REF} (or it is private)`);
+  if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status}`);
+  const tree = await res.json();
+  treeCache = { key, at: Date.now(), tree };
+  return tree;
+}
+
 // Reads every <year>r / <year>u CSV in the repository (outside the MLB and other-source folders),
 // preferring the copy under Rankings/ when a year file is in two places, and builds the
 // per-player history. The newest list for each club also becomes the FanGraphs list.
@@ -41,7 +60,7 @@ async function syncHistory(auto) {
     if (!res.ok) throw new Error(`HTTP ${res.status} for ${url.split('/').pop().split('?')[0]}`);
     return res;
   };
-  const tree = await (await get(`https://api.github.com/repos/${REPO}/git/trees/${REF}?recursive=1`)).json();
+  const tree = await repoTree(REPO, REF);
   const blobs = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path);
   const byName = new Map();
   for (const p of blobs) {
@@ -105,8 +124,49 @@ function syncOnce() {
   return running;
 }
 
+// ---- Shared sales: everyone's CSVs in the repository's Sales/ folder, merged into this browser's sales. ----
+let pooling = null;
+async function syncPool() {
+  const { REPO, REF } = await historySource();
+  const get = async (url) => {
+    const res = await fetch(url, { credentials: 'omit' });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url.split('/').pop().split('?')[0]}`);
+    return res;
+  };
+  const tree = await repoTree(REPO, REF);
+  // pooled.csv is the merged copy made for the dashboard; the contributions themselves are enough.
+  const paths = (tree.tree || []).filter((t) => t.type === 'blob' && /^Sales\/.+\.csv$/i.test(t.path) && !/(^|\/)pooled\.csv$/i.test(t.path)).map((t) => t.path);
+  let added = 0, rows = 0, skipped = 0;
+  const failed = [];
+  for (const path of paths) {
+    const url = `https://raw.githubusercontent.com/${REPO}/${REF}/${path.split('/').map(encodeURIComponent).join('/')}`;
+    try {
+      const got = ProspectSales.fromCsv(await (await get(url)).text(), 'pool');
+      rows += got.records.length;
+      skipped += got.skipped;
+      const { sales } = await chrome.storage.local.get('sales');
+      const merged = ProspectSales.merge(sales, got.records);
+      added += merged.added;
+      await chrome.storage.local.set({ sales: merged.sales });
+    } catch (err) {
+      failed.push(`${path.split('/').pop()}: ${err.message}`);
+    }
+  }
+  const pool = { at: Date.now(), repo: REPO, ref: REF, files: paths.length, rows, added, skipped, failed };
+  await chrome.storage.local.set({ pool });
+  return pool;
+}
+function syncPoolOnce() {
+  if (!pooling) pooling = syncPool().finally(() => { pooling = null; });
+  return pooling;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (!msg) return;
+  if (msg.type === 'prk-pool-sync') {
+    syncPoolOnce().then((r) => respond({ ok: true, ...r }), (err) => respond({ ok: false, error: err.message }));
+    return true;
+  }
   if (msg.type === 'prk-history-sync' || msg.type === 'prk-history-files') {
     const job = msg.type === 'prk-history-sync' ? syncHistory(false) : saveHistory(msg.files, 'files', false);
     job.then((r) => respond({ ok: true, ...r }), (err) => respond({ ok: false, error: err.message }));
@@ -120,7 +180,8 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 chrome.runtime.onInstalled.addListener(() => chrome.alarms.create('prk-refresh', { periodInMinutes: 720 }));
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== 'prk-refresh') return;
-  const { mlb, history } = await chrome.storage.local.get(['mlb', 'history']);
+  const { mlb, history, pool } = await chrome.storage.local.get(['mlb', 'history', 'pool']);
   if (mlb && Date.now() - mlb.updatedAt > WEEK) syncOnce().catch(() => {});
+  if (pool && Date.now() - pool.at > WEEK) syncPoolOnce().catch(() => {});
   if (history && history.source === 'GitHub' && Date.now() - history.updatedAt > WEEK) syncHistory(true).catch(() => {});
 });

@@ -10,7 +10,7 @@
 <div class="app">
   <aside class="rail">
     <div class="brand">
-      <div class="mark" aria-hidden="true">PS</div>
+      <img class="mark" src="icons/icon128.png" alt="" aria-hidden="true">
       <div><div class="brand-name">PropSpector</div><div class="brand-sub" id="version"></div></div>
     </div>
     <nav aria-label="Sections">
@@ -169,7 +169,29 @@
             <li>On a <i>Best Offer</i> sale eBay shows only the asking price, so those are marked (*) and left out of medians.</li>
           </ul></details>
       </div>
-    </section>
+    
+
+    <div class="card" id="pool-card">
+      <div class="card-head">
+        <div><h3>Shared sales</h3>
+          <p class="small muted" id="pool-current">Everyone's shared sales, pooled in the PropSpect repository's <code>Sales/</code> folder.</p></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="pool-sync">Load shared sales</button>
+        <button id="pool-share">Share my sales</button>
+        <label class="btn" for="pool-file">Add sales from a CSV…</label>
+        <input type="file" id="pool-file" accept=".csv,text/csv" multiple hidden>
+      </div>
+      <p class="status" id="pool-status" role="status"></p>
+      <details class="help"><summary>How sharing works</summary>
+        <ul>
+          <li><b>Load shared sales</b> reads every CSV in the repository's <code>Sales/</code> folder and adds the listings you don't already have. It also runs on its own each week.</li>
+          <li><b>Share my sales</b> downloads only the sales this browser saved itself, then opens GitHub's upload page for <code>Sales/</code>: drop the file there and commit. You need write access to the repository; without it GitHub offers to send a pull request instead.</li>
+          <li>Listings are matched by eBay item and player, so a sale shared by several people counts once.</li>
+          <li>The repository is public, so shared sales can be read by anyone.</li>
+        </ul></details>
+    </div>
+  </section>
 
     <!-- ================= Ranks on sale dates ================= -->
     <section class="section" id="dates">

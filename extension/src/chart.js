@@ -116,10 +116,12 @@
     svg.setAttribute('aria-label', `Ranking history${signed ? `, signed ${signed}` : ''}. ` + snaps.map((s, i) => describe(i)).join('. '));
 
     wrap.append(svg, readout);
-    if (last < history.snapshots.length - 1) {
+    // Only when his club has a newer list without him (a list still being rolled out may not include his club yet).
+    const clubLatest = root.ProspectHistory.currentIndexByTeam(history).get(player.team);
+    if (clubLatest != null && last < clubLatest) {
       const gone = doc.createElement('div');
       gone.className = 'prk-note';
-      gone.textContent = `Not on the lists after ${root.ProspectHistory.snapshotLabel(history.snapshots[last])}.`;
+      gone.textContent = `Not on his club's lists after ${root.ProspectHistory.snapshotLabel(history.snapshots[last])}.`;
       wrap.appendChild(gone);
     }
     return wrap;
