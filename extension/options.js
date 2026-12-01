@@ -1,199 +1,182 @@
+// Prospect Rank settings page: overview, rankings, sold prices, list dates and settings.
 const $ = (id) => document.getElementById(id);
-let parsed = []; // FanGraphs rows read from the chosen files or the paste box, not yet saved
+const all = (sel) => [...document.querySelectorAll(sel)];
+const fmt = (n) => Number(n).toLocaleString();
+const when = (l) => new Date(l.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const DEFAULT_REPO = 'barter7/PropSpect', DEFAULT_REF = 'main';
 
-const when = (l) => new Date(l.updatedAt).toLocaleString();
+let parsed = []; // FanGraphs rows read from chosen files or the paste box, not yet saved
+let state = {};  // the latest copy of storage this page draws from
+
 const fgKey = (p) => p.id || `${ProspectMatch.nameTokens(p.name).join(' ')}|${p.team}`;
-
 function dedupe(players) {
   const map = new Map();
   for (const p of players) map.set(fgKey(p), p);
   return [...map.values()];
 }
-
-function render() {
-  chrome.storage.local.get(['mlb', 'fg', 'history'], ({ mlb, fg, history }) => {
-    $('hist-current').textContent = history
-      ? `${history.players.length} players across ${history.snapshots.length} lists (${history.snapshots.map((s) => s.key).join(', ')}), ` +
-        `from ${history.source}, loaded ${when(history)}.`
-      : 'No history loaded yet.';
-    $('mlb-current').textContent = mlb
-      ? `${mlb.players.length} players (${mlb.players.filter((p) => p.rank != null).length} in the Top 100), updated ${when(mlb)}.` +
-        (mlb.errors && mlb.errors.length ? ` Could not read: ${mlb.errors.join('; ')}.` : '')
-      : 'Not synced yet.';
-    const pitchers = fg ? fg.players.filter((p) => /P$/i.test(p.pos)).length : 0;
-    $('fg-current').textContent = fg
-      ? `${fg.players.length} players (${fg.players.filter((p) => p.rank != null).length} with a Top 100 rank, ` +
-        `${pitchers} pitchers), ${fg.source === 'history' ? 'from the history files, ' + fg.label + ',' : 'imported'} ${when(fg)}.` + (pitchers ? '' : ' No pitchers yet: add the pitchers export.')
-      : 'Nothing imported yet.';
-    $('add').disabled = !parsed.length || !fg;
-    const players = ProspectMatch.combine(mlb, fg);
-    $('preview-title').textContent = `Combined rankings (${players.length} players)`;
-    const body = $('preview');
-    body.textContent = '';
-    const cell = (v) => (v == null || v === '' ? '' : v);
-    for (const p of players) {
-      const tr = document.createElement('tr');
-      const m = p.mlb || {}, f = p.fg || {};
-      for (const v of [p.name, p.team, p.pos, m.rank, m.orgRank, f.fv, f.rank, f.orgRank]) {
-        const td = document.createElement('td');
-        td.textContent = cell(v);
-        tr.appendChild(td);
-      }
-      body.appendChild(tr);
-    }
+function setPill(id, kind, text) {
+  const el = $(id);
+  el.className = `pill ${kind}`;
+  el.textContent = text;
+}
+function cells(tr, values, classes = []) {
+  values.forEach((v, i) => {
+    const td = document.createElement('td');
+    td.textContent = v == null ? '' : v;
+    if (classes[i]) td.className = classes[i];
+    tr.appendChild(td);
   });
 }
 
-function setParsed(players) {
-  parsed = dedupe(players);
-  $('save').disabled = !parsed.length;
-  $('status').textContent = parsed.length
-    ? `Read ${parsed.length} players (${parsed.filter((p) => p.rank != null).length} with a Top 100 rank). Not saved yet.`
-    : 'No players could be read from that.';
-  render();
-}
-
-$('file').addEventListener('change', async (e) => {
-  const texts = await Promise.all([...e.target.files].map((f) => f.text()));
-  setParsed(texts.flatMap((t) => ProspectParse.parseList(t)));
-});
-$('text').addEventListener('input', () => setParsed(ProspectParse.parseList($('text').value)));
-
-function saveFg(players, note) {
-  chrome.storage.local.set({ fg: { updatedAt: Date.now(), source: 'manual', label: 'import', players } }, () => {
-    parsed = [];
-    $('save').disabled = true;
-    $('file').value = '';
-    $('status').textContent = note;
-    render();
+// ---------- drawing ----------
+const KEYS = ['mlb', 'fg', 'history', 'sales', 'mlbSnaps', 'listDates', 'enabled', 'saveSales', 'historySource', 'lastExport'];
+function load() {
+  chrome.storage.local.get(KEYS, (data) => {
+    state = data;
+    drawOverview();
+    drawRankings();
+    drawSales();
+    drawDates();
+    drawSettings();
   });
 }
-$('save').addEventListener('click', () => saveFg(parsed, `Saved ${parsed.length} players.`));
-$('add').addEventListener('click', () => {
-  chrome.storage.local.get('fg', ({ fg }) => {
-    const merged = dedupe([...((fg && fg.players) || []), ...parsed]);
-    saveFg(merged, `Added. The FanGraphs list now has ${merged.length} players.`);
-  });
-});
-$('fg-clear').addEventListener('click', () => chrome.storage.local.remove('fg', () => {
-  $('status').textContent = 'FanGraphs list removed.';
-  render();
-}));
-$('mlb-clear').addEventListener('click', () => chrome.storage.local.remove('mlb', () => {
-  $('sync-status').textContent = 'MLB Pipeline list removed.';
-  render();
-}));
 
-$('sync').addEventListener('click', () => {
-  $('sync').disabled = true;
-  $('sync-status').textContent = 'Fetching the Top 100 and all 30 club lists from MLB.com...';
-  chrome.runtime.sendMessage({ type: 'prk-sync' }, (res) => {
-    $('sync').disabled = false;
-    $('sync-status').textContent = res && res.ok
-      ? `Synced ${res.count} players (${res.top100} in the Top 100).` +
-        (res.errors.length ? ` ${res.errors.length} page(s) could not be read.` : '')
-      : 'Sync failed: ' + ((res && res.error) || 'no response') + '. The saved list is unchanged.';
-    render();
-  });
-});
-
-function historyDone(res) {
-  $('hist-sync').disabled = false;
-  $('hist-status').textContent = res && res.ok
-    ? (res.snapshots.length ? `Loaded ${res.snapshots.length} lists (${res.snapshots.join(', ')}), ${res.players} players.` : 'Loaded.') +
-      (res.mlbLists ? ` Also ${res.mlbLists} past MLB Pipeline list${res.mlbLists === 1 ? '' : 's'}.` : '') +
-      (res.skipped.length ? ` Skipped (no year plus r/u in the name): ${res.skipped.join(', ')}.` : '')
-    : 'History not loaded: ' + ((res && res.error) || 'no response') + '.';
-  render();
-}
-$('hist-sync').addEventListener('click', () => {
-  $('hist-sync').disabled = true;
-  $('hist-status').textContent = 'Reading the ranking files from GitHub...';
-  chrome.runtime.sendMessage({ type: 'prk-history-sync' }, historyDone);
-});
-$('hist-files').addEventListener('change', async (e) => {
-  const files = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, text: await f.text() })));
-  if (files.length) chrome.runtime.sendMessage({ type: 'prk-history-files', files }, historyDone);
-  e.target.value = '';
-});
-$('hist-clear').addEventListener('click', () => chrome.storage.local.remove('history', () => {
-  $('hist-status').textContent = 'History removed.';
-  render();
-}));
-
-// Sold prices saved from eBay.
-let salesCtx = {};
-function renderSales() {
-  chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates', 'photoReads'], ({ sales, history, mlbSnaps, listDates, photoReads }) => {
-    salesCtx = { history: history || null, mlbSnaps: mlbSnaps || null, overrides: listDates || {}, photoReads: photoReads || {} };
-    renderPhotos(sales, photoReads);
-    renderDates(history, mlbSnaps, listDates || {});
-    const all = Object.values(sales || {});
-    const players = new Set(all.map((r) => r.player)).size;
-    $('sales-current').textContent = all.length
-      ? `${all.length} sold listings saved for ${players} players.`
-      : 'No sold listings saved yet.';
-    $('sales-download').disabled = $('sales-clear').disabled = !all.length;
-    $('sales-wrap').hidden = !all.length;
-    const body = $('sales-rows');
-    body.textContent = '';
-    const recent = all.sort((a, b) => (b.sold_date || '').localeCompare(a.sold_date || '')).slice(0, 200);
-    for (const r of recent) {
-      const tr = document.createElement('tr');
-      const price = `${r.currency || '$'}${r.price.toFixed(2)}`;
-      const then = ProspectAsOf.atSale(r, salesCtx);
-      const thenText = [then.fg_fv_at_sale ? `${then.fg_fv_at_sale} FV (${then.fg_list_at_sale})` : then.fg_list_at_sale ? `not on FG ${then.fg_list_at_sale}` : '',
-        then.mlb_rank_at_sale != null ? `MLB #${then.mlb_rank_at_sale}` : then.mlb_org_rank_at_sale != null ? `MLB org #${then.mlb_org_rank_at_sale}` : ''].filter(Boolean).join(' · ');
-      const photo = salesCtx.photoReads[r.item_id];
-      const card = ProspectPhotos.combine(ProspectCards.parseTitle(r.title, r.player), photo);
-      const cardText = ProspectCards.describeCard(card) + (card.card_source === 'title+photo' ? ' (photo checked)' : '') +
-        (card.photo_mismatch ? ` ⚠ ${card.photo_mismatch}` : '');
-      for (const v of [r.sold_date, `${r.player} (${r.team})`, price, cardText, r.format + (r.note ? ' *' : ''), thenText]) {
-        const td = document.createElement('td');
-        td.textContent = v == null ? '' : v;
-        tr.appendChild(td);
-      }
-      const td = document.createElement('td');
-      const a = document.createElement('a');
-      a.href = r.url;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = r.title.length > 60 ? r.title.slice(0, 57) + '...' : r.title;
-      td.appendChild(a);
-      tr.appendChild(td);
-      body.appendChild(tr);
-    }
-  });
-}
-$('sales-download').addEventListener('click', () => {
-  chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates', 'photoReads'], ({ sales, history, mlbSnaps, listDates, photoReads }) => {
-    const ctx = { history: history || null, mlbSnaps: mlbSnaps || null, overrides: listDates || {}, photoReads: photoReads || {} };
-    const blob = new Blob([ProspectSales.toCsv(Object.values(sales || {}), ctx)], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `prospect-sold-prices-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    $('sales-status').textContent = 'Downloaded.';
-  });
-});
-let clearArmed = false;
-$('sales-clear').addEventListener('click', () => {
-  // A second press confirms, since this cannot be undone.
-  if (!clearArmed) {
-    clearArmed = true;
-    $('sales-clear').textContent = 'Press again to remove all';
-    setTimeout(() => { clearArmed = false; $('sales-clear').textContent = 'Remove all'; }, 4000);
-    return;
+function drawOverview() {
+  const { mlb, fg, history, sales } = state;
+  const saved = Object.values(sales || {});
+  // MLB
+  if (mlb) {
+    const stale = Date.now() - mlb.updatedAt > 8 * 864e5;
+    setPill('mlb-pill', mlb.errors && mlb.errors.length ? 'warn' : stale ? 'warn' : 'ok',
+      mlb.errors && mlb.errors.length ? `${mlb.errors.length} pages missed` : stale ? 'Out of date' : 'Up to date');
+    $('mlb-count').textContent = fmt(mlb.players.length);
+    $('mlb-note').textContent = `players, synced ${day(mlb.updatedAt)}`;
+  } else {
+    setPill('mlb-pill', 'off', 'Not synced');
+    $('mlb-count').textContent = '—';
+    $('mlb-note').textContent = "Top 100 and every club's Top 30";
   }
-  clearArmed = false;
-  $('sales-clear').textContent = 'Remove all';
-  chrome.storage.local.remove('sales', () => { $('sales-status').textContent = 'All saved sales removed.'; });
-});
+  // FanGraphs
+  if (fg) {
+    setPill('fg-pill', 'ok', history ? `${history.snapshots.length} lists` : 'Single list');
+    $('fg-count').textContent = fmt(fg.players.length);
+    $('fg-note').textContent = `players on current lists${fg.label ? `, ${fg.label}` : ''}`;
+  } else {
+    setPill('fg-pill', 'off', 'Not loaded');
+    $('fg-count').textContent = '—';
+    $('fg-note').textContent = 'The Board, with yearly history';
+  }
+  // Sales
+  const players = new Set(saved.map((r) => r.player)).size;
+  setPill('sales-pill', saved.length ? 'ok' : 'off', saved.length ? (state.saveSales === false ? 'Saving paused' : 'Saving on') : 'None yet');
+  if (saved.length && state.saveSales === false) $('sales-pill').className = 'pill warn';
+  $('sales-count-big').textContent = saved.length ? fmt(saved.length) : '—';
+  $('sales-note').textContent = saved.length ? `sales of ${fmt(players)} players` : "Saved from eBay's Sold results";
+  $('nav-rankings').textContent = mlb || fg ? fmt(ProspectMatch.combine(mlb, fg).length) : '';
+  $('nav-sales').textContent = saved.length ? fmt(saved.length) : '';
+  // Checklist
+  $('step-mlb').classList.toggle('done', !!mlb);
+  $('step-fg').classList.toggle('done', !!history);
+  $('step-sales').classList.toggle('done', saved.length > 0);
+  $('step-csv').classList.toggle('done', !!state.lastExport && saved.length > 0);
+  $('step-mlb-go').textContent = mlb ? 'Sync again' : 'Sync now';
+  $('step-mlb-go').className = mlb ? '' : 'primary';
+  $('step-fg-go').textContent = history ? 'Reload' : 'Load';
+  $('step-fg-go').className = !history && mlb ? 'primary' : '';
+  $('step-csv-go').disabled = !saved.length;
+}
+
+function drawRankings() {
+  const { mlb, fg, history } = state;
+  if (mlb) {
+    const errs = mlb.errors || [];
+    $('mlb-current').textContent = `${fmt(mlb.players.length)} players (${mlb.players.filter((p) => p.rank != null).length} in the Top 100), synced ${when(mlb)}.` +
+      (errs.length ? ` ${errs.length} page${errs.length === 1 ? '' : 's'} could not be read.` : '');
+    $('mlb-errors').hidden = !errs.length;
+    $('mlb-errors-list').textContent = errs.join('; ');
+  } else {
+    $('mlb-current').textContent = 'Not synced yet.';
+    $('mlb-errors').hidden = true;
+  }
+  $('hist-current').textContent = history
+    ? `${fmt(history.players.length)} players across ${history.snapshots.length} lists ` +
+      `(${history.snapshots[0].key} to ${history.snapshots[history.snapshots.length - 1].key}), from ${history.source}, loaded ${when(history)}.`
+    : 'No history loaded yet.';
+  const pitchers = fg ? fg.players.filter((p) => /P$/i.test(p.pos)).length : 0;
+  $('fg-current').textContent = fg
+    ? `${fg.players.length} players (${fg.players.filter((p) => p.rank != null).length} with a Top 100 rank, ` +
+      `${pitchers} pitchers), ${fg.source === 'history' ? 'from the history files, ' + fg.label + ',' : 'imported'} ${when(fg)}.` +
+      (pitchers ? '' : ' No pitchers yet: add the pitchers export.')
+    : 'Nothing loaded yet.';
+  $('add').disabled = !parsed.length || !fg;
+  drawPreview();
+}
+
+function drawPreview() {
+  const players = ProspectMatch.combine(state.mlb, state.fg);
+  const q = ProspectMatch.tokenize($('preview-q').value).join(' ');
+  const shown = q ? players.filter((p) => `${ProspectMatch.tokenize(p.name).join(' ')} ${String(p.team).toLowerCase()}`.includes(q)) : players;
+  $('preview-title').textContent = `Combined rankings (${fmt(players.length)} players)`;
+  const body = $('preview');
+  body.textContent = '';
+  for (const p of shown.slice(0, 300)) {
+    const tr = document.createElement('tr');
+    const m = p.mlb || {}, f = p.fg || {};
+    cells(tr, [p.name, p.team, p.pos, m.rank, m.orgRank, f.fv, f.rank, f.orgRank], ['', '', '', 'r', 'r', 'r', 'r', 'r']);
+    body.appendChild(tr);
+  }
+  $('preview-more').textContent = !players.length ? 'Sync MLB Pipeline or load FanGraphs to fill this.'
+    : shown.length > 300 ? `Showing 300 of ${fmt(shown.length)}. Type a name to narrow it.`
+    : q ? `${fmt(shown.length)} match${shown.length === 1 ? '' : 'es'}.` : '';
+}
+
+function salesCtx() {
+  return { history: state.history || null, mlbSnaps: state.mlbSnaps || null, overrides: state.listDates || {} };
+}
+function drawSales() {
+  const saved = Object.values(state.sales || {});
+  const players = new Set(saved.map((r) => r.player)).size;
+  $('sales-current').textContent = saved.length
+    ? `${fmt(saved.length)} sold listings saved for ${fmt(players)} players.`
+    : 'No sold listings saved yet.';
+  $('sales-download').disabled = $('sales-clear').disabled = !saved.length;
+  $('sales-wrap').hidden = !saved.length;
+  $('sales-empty').hidden = !!saved.length;
+  const q = $('sales-q').value.trim().toLowerCase();
+  const ctx = salesCtx();
+  const rows = saved.sort((a, b) => (b.sold_date || '').localeCompare(a.sold_date || ''))
+    .map((r) => ({ r, card: ProspectCards.describeCard(ProspectCards.parseTitle(r.title, r.player)) }))
+    .filter(({ r, card }) => !q || `${r.player} ${r.team} ${card} ${r.title}`.toLowerCase().includes(q));
+  const body = $('sales-rows');
+  body.textContent = '';
+  for (const { r, card } of rows.slice(0, 250)) {
+    const tr = document.createElement('tr');
+    const then = ProspectAsOf.atSale(r, ctx);
+    const thenText = [then.fg_fv_at_sale ? `${then.fg_fv_at_sale} FV (${then.fg_list_at_sale})` : then.fg_list_at_sale ? `not on FG ${then.fg_list_at_sale}` : '',
+      then.mlb_rank_at_sale != null ? `MLB #${then.mlb_rank_at_sale}` : then.mlb_org_rank_at_sale != null ? `MLB org #${then.mlb_org_rank_at_sale}` : ''].filter(Boolean).join(' · ');
+    const price = `${r.currency || '$'}${r.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    cells(tr, [r.sold_date, `${r.player} (${r.team})`, price, card, r.format + (r.note ? ' *' : ''), thenText],
+      ['nowrap', '', 'r nowrap', '', 'nowrap', '']);
+    const td = document.createElement('td');
+    const a = document.createElement('a');
+    a.href = r.url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = r.title.length > 60 ? r.title.slice(0, 57) + '…' : r.title;
+    a.title = r.title;
+    td.appendChild(a);
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+  $('sales-more').textContent = rows.length > 250 ? `Showing the 250 most recent of ${fmt(rows.length)}. The CSV has them all.`
+    : q && saved.length ? `${fmt(rows.length)} of ${fmt(saved.length)} match.` : '';
+}
+
 // The date each list counts from, editable.
-function renderDates(history, mlbSnaps, overrides) {
+function drawDates() {
+  const { history, mlbSnaps } = state;
+  const overrides = state.listDates || {};
   const fgKeys = history ? history.snapshots.map((s) => s.key || `${s.year}${s.type}`) : [];
   const mlbKeys = Object.keys(mlbSnaps || {}).sort();
   $('dates-current').textContent = (fgKeys.length ? `FanGraphs: ${fgKeys.length} lists. ` : 'FanGraphs: no history loaded, so no FV on sale dates. ') +
@@ -236,50 +219,152 @@ function renderDates(history, mlbSnaps, overrides) {
   }
 }
 
-// ---- Photo reading ----
-function renderPhotos(sales, photoReads) {
-  const reads = photoReads || {};
-  const items = new Map();
-  for (const r of Object.values(sales || {})) if (r.image_url && !items.has(r.item_id)) items.set(r.item_id, r);
-  const read = [...items.keys()].filter((id) => reads[id] && !reads[id].error).length;
-  const failed = [...items.keys()].filter((id) => reads[id] && reads[id].error).length;
-  const spent = Object.values(reads).reduce((a, x) => a + (x.cost || 0), 0);
-  const waiting = items.size - read - failed;
-  $('photos-current').textContent = items.size
-    ? `${items.size} saved sales have a photo: ${read} read, ${failed} failed, ${waiting} not read yet.` +
-      (spent ? ` Spent so far: about $${spent.toFixed(2)}.` : '') + (waiting ? ` Reading the rest would cost roughly $${(waiting * 0.015).toFixed(2)}.` : '')
-    : "No saved sales with a photo yet. Photos are noted as you browse eBay's Sold results with this version.";
-  chrome.storage.local.get(['anthropicKey', 'photoRun'], ({ anthropicKey, photoRun }) => {
-    $('api-key-status').textContent = anthropicKey ? `Key saved (ending ${anthropicKey.slice(-4)}). It is kept only in this browser.` : 'No key saved.';
-    const running = photoRun && photoRun.running;
-    $('photo-run').disabled = !anthropicKey || running || !(waiting || (failed && $('photo-retry').checked));
-    $('photo-stop').hidden = !running;
-    if (photoRun) {
-      $('photo-status').textContent = (running ? `Reading photos: ${photoRun.done} of ${photoRun.total}` : `Last run: read ${photoRun.done - photoRun.failed} of ${photoRun.total}`) +
-        (photoRun.failed ? `, ${photoRun.failed} failed` : '') + `, about $${(photoRun.cost || 0).toFixed(2)}.` + (photoRun.message ? ` ${photoRun.message}` : '');
-    }
+function drawSettings() {
+  $('opt-enabled').checked = state.enabled !== false;
+  $('opt-save').checked = state.saveSales !== false;
+  const src = state.historySource || {};
+  if (document.activeElement !== $('opt-repo')) $('opt-repo').value = src.repo || '';
+  if (document.activeElement !== $('opt-ref')) $('opt-ref').value = src.ref || '';
+}
+
+// ---------- actions ----------
+function syncMlb(button) {
+  button.disabled = true;
+  $('sync-status').textContent = 'Reading the Top 100 and all 30 club lists from MLB.com…';
+  chrome.runtime.sendMessage({ type: 'prk-sync' }, (res) => {
+    button.disabled = false;
+    $('sync-status').textContent = res && res.ok
+      ? `Synced ${res.count} players (${res.top100} in the Top 100).` +
+        (res.errors.length ? ` ${res.errors.length} page(s) could not be read.` : '')
+      : 'Sync failed: ' + ((res && res.error) || 'no response') + '. The saved list is unchanged.';
+    load();
   });
 }
-$('api-key-save').addEventListener('click', () => {
-  const key = $('api-key').value.trim();
-  if (!/^sk-ant-/.test(key)) { $('api-key-status').textContent = 'That does not look like an Anthropic API key (they start with sk-ant-).'; return; }
-  chrome.storage.local.set({ anthropicKey: key }, () => { $('api-key').value = ''; renderSales(); });
+$('sync').addEventListener('click', () => syncMlb($('sync')));
+$('step-mlb-go').addEventListener('click', () => syncMlb($('step-mlb-go')));
+$('mlb-clear').addEventListener('click', () => chrome.storage.local.remove('mlb', () => {
+  $('sync-status').textContent = 'MLB Pipeline list cleared.';
+}));
+
+function historyDone(res) {
+  $('hist-sync').disabled = $('step-fg-go').disabled = false;
+  $('hist-status').textContent = res && res.ok
+    ? (res.snapshots.length ? `Loaded ${res.snapshots.length} lists (${res.snapshots.join(', ')}), ${res.players} players.` : 'Loaded.') +
+      (res.mlbLists ? ` Also ${res.mlbLists} past MLB Pipeline list${res.mlbLists === 1 ? '' : 's'}.` : '') +
+      (res.skipped.length ? ` Skipped (no year plus r/u in the name): ${res.skipped.join(', ')}.` : '')
+    : 'History not loaded: ' + ((res && res.error) || 'no response') + '.';
+}
+function syncHistory() {
+  $('hist-sync').disabled = $('step-fg-go').disabled = true;
+  $('hist-status').textContent = 'Reading the ranking files from GitHub…';
+  chrome.runtime.sendMessage({ type: 'prk-history-sync' }, historyDone);
+}
+$('hist-sync').addEventListener('click', syncHistory);
+$('step-fg-go').addEventListener('click', syncHistory);
+$('hist-files').addEventListener('change', async (e) => {
+  const files = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, text: await f.text() })));
+  if (files.length) {
+    $('hist-status').textContent = `Reading ${files.length} file${files.length === 1 ? '' : 's'}…`;
+    chrome.runtime.sendMessage({ type: 'prk-history-files', files }, historyDone);
+  }
+  e.target.value = '';
 });
-$('api-key-clear').addEventListener('click', () => chrome.storage.local.remove('anthropicKey', renderSales));
-$('photo-retry').addEventListener('change', renderSales);
-$('photo-run').addEventListener('click', () => {
-  $('photo-run').disabled = true;
-  $('photo-status').textContent = 'Starting…';
-  chrome.runtime.sendMessage({ type: 'prk-photo-run', limit: +$('photo-limit').value || 5, retryFailed: $('photo-retry').checked }, (res) => {
-    if (!res || !res.ok) $('photo-status').textContent = 'Photos not read: ' + ((res && res.error) || 'no response') + '.';
-    renderSales();
+$('hist-clear').addEventListener('click', () => chrome.storage.local.remove('history', () => {
+  $('hist-status').textContent = 'History cleared.';
+}));
+
+// A single FanGraphs list, imported by hand.
+function setParsed(players) {
+  parsed = dedupe(players);
+  $('save').disabled = !parsed.length;
+  $('status').textContent = parsed.length
+    ? `Read ${parsed.length} players (${parsed.filter((p) => p.rank != null).length} with a Top 100 rank). Not saved yet.`
+    : 'No players could be read from that.';
+  drawRankings();
+}
+function openImport() { const d = $('file').closest('details'); if (d) d.open = true; }
+$('file').addEventListener('change', async (e) => {
+  openImport();
+  const texts = await Promise.all([...e.target.files].map((f) => f.text()));
+  setParsed(texts.flatMap((t) => ProspectParse.parseList(t)));
+});
+$('text').addEventListener('input', () => setParsed(ProspectParse.parseList($('text').value)));
+function saveFg(players, note) {
+  chrome.storage.local.set({ fg: { updatedAt: Date.now(), source: 'manual', label: 'import', players } }, () => {
+    parsed = [];
+    $('save').disabled = true;
+    $('file').value = '';
+    $('status').textContent = note;
+  });
+}
+$('save').addEventListener('click', () => saveFg(parsed, `Saved ${parsed.length} players.`));
+$('add').addEventListener('click', () => {
+  chrome.storage.local.get('fg', ({ fg }) => {
+    const merged = dedupe([...((fg && fg.players) || []), ...parsed]);
+    saveFg(merged, `Added. The FanGraphs list now has ${merged.length} players.`);
   });
 });
-$('photo-stop').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'prk-photo-stop' }));
+$('fg-clear').addEventListener('click', () => chrome.storage.local.remove('fg', () => {
+  $('status').textContent = 'FanGraphs list cleared.';
+}));
+$('preview-q').addEventListener('input', drawPreview);
 
-chrome.storage.onChanged.addListener((changes) => {
-  if (changes.sales || changes.history || changes.mlbSnaps || changes.listDates || changes.photoReads || changes.photoRun || changes.anthropicKey) renderSales();
+// Sold prices.
+function downloadCsv(statusEl) {
+  chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates'], ({ sales, history, mlbSnaps, listDates }) => {
+    const ctx = { history: history || null, mlbSnaps: mlbSnaps || null, overrides: listDates || {} };
+    const blob = new Blob([ProspectSales.toCsv(Object.values(sales || {}), ctx)], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `prospect-sold-prices-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    if (statusEl) statusEl.textContent = 'Downloaded.';
+    chrome.storage.local.set({ lastExport: Date.now() });
+  });
+}
+$('sales-download').addEventListener('click', () => downloadCsv($('sales-status')));
+$('step-csv-go').addEventListener('click', () => downloadCsv(null));
+$('sales-q').addEventListener('input', drawSales);
+let clearArmed = false;
+$('sales-clear').addEventListener('click', () => {
+  // A second press confirms, since this cannot be undone.
+  if (!clearArmed) {
+    clearArmed = true;
+    $('sales-clear').textContent = 'Press again to remove all';
+    setTimeout(() => { clearArmed = false; $('sales-clear').textContent = 'Remove all saved sales'; }, 4000);
+    return;
+  }
+  clearArmed = false;
+  $('sales-clear').textContent = 'Remove all saved sales';
+  chrome.storage.local.remove('sales', () => { $('sales-status').textContent = 'All saved sales removed.'; });
 });
-renderSales();
 
-render();
+// Settings.
+$('opt-enabled').addEventListener('change', (e) => chrome.storage.local.set({ enabled: e.target.checked }));
+$('opt-save').addEventListener('change', (e) => chrome.storage.local.set({ saveSales: e.target.checked }));
+$('opt-repo').placeholder = DEFAULT_REPO;
+$('opt-ref').placeholder = DEFAULT_REF;
+$('opt-source-save').addEventListener('click', () => {
+  const repo = $('opt-repo').value.trim(), ref = $('opt-ref').value.trim();
+  if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) { $('opt-source-status').textContent = 'Write the repository as owner/name.'; return; }
+  if (ref && !/^[\w./-]+$/.test(ref)) { $('opt-source-status').textContent = 'That branch name has characters a branch cannot.'; return; }
+  chrome.storage.local.set({ historySource: { repo: repo || '', ref: ref || '' } }, () => {
+    $('opt-source-status').textContent = `Saved. Load from GitHub now reads ${repo || DEFAULT_REPO} at ${ref || DEFAULT_REF}.`;
+  });
+});
+
+// The section in view is lit in the rail.
+const links = all('.rail nav a');
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${e.target.id}`));
+}, { rootMargin: '-20% 0px -70% 0px' });
+all('.main .section').forEach((s) => io.observe(s));
+
+$('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
+chrome.storage.onChanged.addListener((changes) => {
+  if (KEYS.some((k) => changes[k])) load();
+});
+load();

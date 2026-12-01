@@ -9,11 +9,6 @@ To refresh the dashboard after adding yearly files: run
 `node tools/build-summary.js`, then upload the new `Rankings/players.csv` to
 the dashboard's Sources panel in place of the old file.
 
-The page's player box is a pick-or-type dropdown of every player the other
-filters keep. The **List** chooser above the table shows each player as one
-list had him (FV, ranks, age, level, ETA, risk and team from that list); the
-"Who" filter does not apply while a list is chosen.
-
 Sold prices come from a second file, *Sold prices*, which starts empty. Replace
 it in the dashboard's Sources panel with the CSV downloaded from the extension
 (rankings page, Sold prices, Download CSV). The table then gains Sold and
@@ -34,3 +29,14 @@ card's). Each comparison counts once and the figure is the median of them,
 shown for all players and by FanGraphs FV tier on the sale date, with a
 quarterly trend and each player's own figures in his history card. Lots,
 breaks and Best Offer sales are left out.
+
+## Layout
+
+Title and a one-line summary, with links to the sections; the filter bar; four
+counts; the Future Value chart beside the player history card (it opens on the
+top of the table until a row is picked); the **Players** table (choose a list
+and a column set: key columns, plus level and risk, plus signing, or all; it
+scrolls in place with its headings pinned); **Card prices** (sold prices by
+parallel and the price multipliers, or a three-step how-to while no sales are
+loaded); and *How to read this*. The player box is a pick-or-type dropdown,
+and the **List** chooser shows each player as one list had him.

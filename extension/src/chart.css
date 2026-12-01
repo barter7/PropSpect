@@ -1,4 +1,4 @@
-.prk-chart { --prk-series: #257de0; --prk-grid: #e6e6e6; --prk-text: #191919; --prk-muted: #666666; --prk-surface: #ffffff; }
+.prk-chart { --prk-series: #1f6a48; --prk-grid: #e6e6e6; --prk-text: #191919; --prk-muted: #666666; --prk-surface: #ffffff; }
 .prk-chart svg { display: block; overflow: visible; font: 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .prk-chart .prk-rowlabel { fill: var(--prk-muted); font-size: 11px; }
 .prk-chart .prk-grid { stroke: var(--prk-grid); stroke-width: 1; }
@@ -16,5 +16,5 @@
 .prk-chart .prk-readout { margin-top: 6px; color: var(--prk-text); font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 .prk-chart .prk-note { margin-top: 2px; color: var(--prk-muted); font: 11px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
 @media (prefers-color-scheme: dark) {
-  body.popup .prk-chart, body.options .prk-chart { --prk-series: #338ced; --prk-grid: #333a44; --prk-text: #e6e9ee; --prk-muted: #9aa5b1; --prk-surface: #16191d; }
+  body.popup .prk-chart, body.options .prk-chart { --prk-series: #5cc08f; --prk-grid: #333a44; --prk-text: #e6e9ee; --prk-muted: #9aa5b1; --prk-surface: #16191d; }
 }

@@ -16,11 +16,27 @@ It has no build step. Historical ranking files live in `../Rankings/`.
 1. Download this repository (**Code > Download ZIP** on GitHub), unzip it, and find the `extension/` folder.
 2. Open `chrome://extensions`, switch on **Developer mode**, choose
    **Load unpacked**, and pick the folder.
-3. Click the extension's icon, then **Sync or import rankings**.
+3. Click the extension's icon, then **Open settings**, and follow the four
+   steps under **Getting started** on the Overview.
+
+## Where things are
+
+- **Popup** (the toolbar icon): whether rankings are loaded, the two switches
+  (show badges, save sold prices), a player lookup with his history chart,
+  **Download sold CSV**, and **Open settings**.
+- **Settings page**, in sections down the left:
+  - *Overview*: the three sources at a glance (MLB Pipeline, FanGraphs, sold
+    prices) and the getting-started checklist.
+  - *Rankings*: sync MLB Pipeline, load FanGraphs history, import a single
+    FanGraphs list, and every ranked player in one searchable table.
+  - *Sold prices*: the saved sales, filterable, and **Download CSV**.
+  - *Ranks on sale dates*: the date each list counts from, editable.
+  - *Settings*: the two switches, which repository and branch **Load from
+    GitHub** reads, and removing saved sales.
 
 ## The two sources
 
-**MLB Pipeline** — press **Sync from MLB Pipeline**. It loads the Top 100 and
+**MLB Pipeline** — press **Sync now** (Overview or Rankings). It loads the Top 100 and
 every club's Top 30 (about 900 players) from the ranking pages on www.mlb.com,
 in your own browser, and refreshes them weekly. The data is read from JSON
 embedded in those pages (`src/mlb.js`); if MLB changes its pages the sync
@@ -63,13 +79,11 @@ chart.
 
 History comes from the yearly files in this repository's `Rankings/` folder,
 named `<year>r.csv` (Report) and `<year>u.csv` (Updated); see
-[`../Rankings/README.md`](../Rankings/README.md). In the rankings page:
+[`../Rankings/README.md`](../Rankings/README.md). Under *Rankings*:
 
-- **Sync history from GitHub** reads the files from the repository's `main`
-  branch (`REPO` and `REF` at the top of `src/background.js`) and re-reads
-  them weekly.
-- **Load files from this computer** builds the same history from files you
-  pick, without GitHub.
+- **Load from GitHub** reads the files from `barter7/PropSpect` at `main`, or
+  the repository and branch set under *Settings*, and re-reads them weekly.
+- **Load files…** builds the same history from files you pick, without GitHub.
 
 Either way the newest list also becomes the FanGraphs part of the badge.
 
@@ -91,8 +105,9 @@ for each ranked player on it.
 - Saving is on by default; switch it off with **Save sold prices** in the popup.
 - Hover a badge to see how many sales are saved for that player, the median
   and the latest price.
-- The rankings page lists recent saved sales, with **Download CSV** and
-  **Remove all**.
+- The settings page's *Sold prices* section lists saved sales (filterable)
+  with **Download CSV**; the popup has the same download. Removing all saved
+  sales is under *Settings*.
 - On a Best Offer sale eBay shows only the asking price, so those rows are
   marked and left out of medians.
 - Each sale's card is read from the listing title: year, product (Bowman,
@@ -112,7 +127,7 @@ for each ranked player on it.
   when it was saved:
   - FanGraphs: the latest yearly list in effect on that day. A year's Report
     counts from January 1 and its Updated list from August 1 by default; edit
-    these on the rankings page under *Ranks on the sale date*. A list that is
+    these on the settings page under *Ranks on sale dates*. A list that is
     still being rolled out counts only for the clubs it already has.
   - MLB Pipeline: every sync keeps a dated copy of the lists, and past years'
     preseason lists (2017-2025, counted from January 20) come from
@@ -121,22 +136,7 @@ for each ranked player on it.
     up to 90 days after it, marked "read after the sale". MLB's mid-season
     updates in past years were not kept, so a sale between July and December
     of a past year gets that year's preseason ranks.
-- **Photo reading (optional, paid).** Each saved sale also notes the address of
-  the listing's main photo. On the rankings page, under *Read the photos*,
-  save an Anthropic API key (kept only in this browser) and press **Read
-  photos**: Claude Opus 5.5 reads each listing's photo once (`src/photos.js`)
-  for the slab label (grading company, grade, autograph grade, cert number) and
-  the card (parallel colour, serial stamp, autograph). Where the photo shows one
-  card and the reading is high or medium confidence, its values replace the
-  title's in the CSV (`card_source` = `title+photo`); any disagreement goes in
-  `photo_mismatch`, and the raw reading in the `photo_*` columns. Start with a
-  few (the limit defaults to 5) and check them before reading the rest. It
-  costs roughly one to two cents a photo, shown before and after each run.
-  The photo is fetched at eBay's largest size from its image server, one per
-  listing you have already viewed; nothing else is fetched from eBay. A
-  request the API's safety checks decline is re-run on its recommended
-  fallback model (`fallbacks: "default"`).
-- Everything else stays in the browser until you download it. To show it on the
+- Everything stays in the browser until you download it. To show it on the
   Prospect Board dashboard, replace its *Sold prices* file in Sources with the
   CSV.
 

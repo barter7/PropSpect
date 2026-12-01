@@ -1,4 +1,7 @@
+// Prospect Rank popup: status at a glance, the two switches, player lookup, and the CSV.
 const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n).toLocaleString();
+const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 let players = [];
 let history = null;
 let historyIndex = new Map();
@@ -37,23 +40,43 @@ function search() {
   }
 }
 
-chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales'], ({ mlb, fg, history: h, enabled, saveSales, sales }) => {
-  $('saveSales').checked = saveSales !== false;
-  const n = Object.keys(sales || {}).length;
-  $('sales-count').textContent = n ? `(${n} saved)` : '';
-  history = h || null;
-  historyIndex = ProspectHistory.indexHistory(history);
-  players = ProspectMatch.combine(mlb, fg);
-  $('enabled').checked = enabled !== false;
-  const day = (l) => new Date(l.updatedAt).toLocaleDateString();
-  $('current').textContent = players.length
-    ? [mlb && `MLB Pipeline: ${mlb.players.length} players, ${day(mlb)}`, fg && `FanGraphs: ${fg.players.length} players, ${day(fg)}`]
-      .filter(Boolean).join(' · ')
-    : 'No rankings yet. Sync MLB Pipeline or import The Board.';
-});
+function draw() {
+  chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales'], ({ mlb, fg, history: h, enabled, saveSales, sales }) => {
+    history = h || null;
+    historyIndex = ProspectHistory.indexHistory(history);
+    players = ProspectMatch.combine(mlb, fg);
+    $('enabled').checked = enabled !== false;
+    $('saveSales').checked = saveSales !== false;
+    const n = Object.keys(sales || {}).length;
+    $('sales-count').textContent = n ? `(${fmt(n)} saved)` : '';
+    $('download').disabled = !n;
+    $('st-mlb').textContent = mlb ? `${fmt(mlb.players.length)} players · ${day(mlb.updatedAt)}` : 'Not synced';
+    $('st-fg').textContent = fg ? `${fmt(fg.players.length)} players · ${fg.label || 'import'}` : 'Not loaded';
+    $('st-sales').textContent = n ? `${fmt(n)} saved` : 'None saved';
+    const ready = $('ready');
+    if (!players.length) { ready.className = 'pill off'; ready.textContent = 'Not set up'; }
+    else if (enabled === false) { ready.className = 'pill warn'; ready.textContent = 'Badges off'; }
+    else { ready.className = 'pill ok'; ready.textContent = 'Active'; }
+    search();
+  });
+}
 
 $('q').addEventListener('input', search);
 $('enabled').addEventListener('change', (e) => chrome.storage.local.set({ enabled: e.target.checked }));
 $('saveSales').addEventListener('change', (e) => chrome.storage.local.set({ saveSales: e.target.checked }));
-$('open').textContent = 'Sync or import rankings';
 $('open').addEventListener('click', () => chrome.runtime.openOptionsPage());
+$('download').addEventListener('click', () => {
+  chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates'], ({ sales, history: h, mlbSnaps, listDates }) => {
+    const ctx = { history: h || null, mlbSnaps: mlbSnaps || null, overrides: listDates || {} };
+    const blob = new Blob([ProspectSales.toCsv(Object.values(sales || {}), ctx)], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `prospect-sold-prices-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    chrome.storage.local.set({ lastExport: Date.now() });
+  });
+});
+chrome.storage.onChanged.addListener(draw);
+draw();
