@@ -386,3 +386,17 @@ test('peak and lowest ranks across lists, and the green scale', () => {
   assert.strictEqual(mlbCol('NR').bg, '#e5e7eb');
   assert.ok(light(M.chipColor({ kind: 'fv', value: '60' })) < light(M.chipColor({ kind: 'fv', value: '45+' })));
 });
+
+test('130point result cards', () => {
+  const s = Sales.parse130('2024 Bowman Draft Carson Benge Chrome Auto 1st Prospect #CPA-CBG Mets PSA 10\n$212.50 USD\nAuction · Bids: 24\n29 Jul 26 21:54:00');
+  assert.deepStrictEqual(s, { soldDate: '2026-07-29', price: 212.5, currency: '$', shipping: null, bids: 24, format: 'Auction' });
+  const bo = Sales.parse130('2024 Bowman Chrome Jesus Made Auto /50\n1,250.00 USD\nBest Offer Accepted\n3 Aug 26 09:12');
+  assert.deepStrictEqual([bo.price, bo.currency, bo.format, bo.soldDate], [1250, '$', 'Best Offer (accepted price)', '2026-08-03']);
+  assert.strictEqual(Sales.parse130('C $80.00 CAD · Fixed Price · 1 Sep 26 10:00').currency, 'C$');
+  assert.strictEqual(Sales.parse130('Carson Benge auto $50.00'), null, 'no sale date, not a sale');
+  // A non-eBay listing keeps its own link.
+  const r = Sales.record(s, { id: '130p-abc123', url: 'https://goldin.co/item/1', title: 't', page: '130point' }, { name: 'Carson Benge' });
+  assert.strictEqual(r.url, 'https://goldin.co/item/1');
+  // Its key survives a CSV round trip.
+  assert.strictEqual(Sales.fromCsv(Sales.toCsv([r]), 'import').records[0].key, '130p-abc123|Carson Benge');
+});

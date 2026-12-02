@@ -58,3 +58,4 @@
 .prk-toast-list li { padding: 4px 0; border-top: 1px solid #eef0ec; }
 .prk-toast-list li button { margin-left: 6px; padding: 2px 7px; border: 1px solid #e3b4ae; background: #fff; color: #b3261e; }
 .prk-toast [hidden] { display: none !important; }
+.prk-panel.prk-in-card { margin: 4px 12px 12px; max-width: none; }

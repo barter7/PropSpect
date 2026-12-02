@@ -56,6 +56,29 @@
     };
   }
 
+  // The text of one 130point.com result card: title, "$212.50 USD", "Auction · Bids: 24", "29 Jul 26 21:54:00".
+  // 130point shows the accepted amount of a Best Offer sale, so those are priced too.
+  const CODES = { USD: '$', CAD: 'C$', AUD: 'AU$', GBP: '£', EUR: '€' };
+  const DATE_130 = /\b(\d{1,2})\s+([A-Z][a-z]{2})[a-z]*\.?\s+(\d{2}|\d{4})\s+\d{1,2}:\d{2}(?::\d{2})?\b/;
+  function parse130(text) {
+    const t = String(text || '').replace(/\s+/g, ' ');
+    const d = DATE_130.exec(t);
+    let soldDate = '';
+    if (d && MONTHS[d[2].toLowerCase()] != null) soldDate = iso(d[3].length === 2 ? 2000 + +d[3] : +d[3], MONTHS[d[2].toLowerCase()], +d[1]);
+    else soldDate = parseDate(t);
+    if (!soldDate) return null;
+    const p = /(?:(US|C|CA|AU)?\s?([$£€])\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)(?:\s*(USD|CAD|AUD|GBP|EUR)\b)?|(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})\s*(USD|CAD|AUD|GBP|EUR)\b)/.exec(t);
+    if (!p) return null;
+    const amount = Number((p[3] || p[5]).replace(/,/g, ''));
+    const code = p[4] || p[6];
+    const currency = code ? CODES[code] : p[1] ? ({ US: '$', C: 'C$', CA: 'C$', AU: 'AU$' })[p[1]] : p[2];
+    const bids = /\bbids?\s*:?\s*(\d+)\b/i.exec(t) || /\b(\d+)\s+bids?\b/i.exec(t);
+    const ship = /\+\s?\$?\s?([\d,]+(?:\.\d{2})?)\s*(?:shipping|ship|s&h|delivery)/i.exec(t);
+    const format = /best offer/i.test(t) ? 'Best Offer (accepted price)' : /\bauction\b/i.test(t) || bids ? 'Auction'
+      : /fixed price|buy it now|\bBIN\b/i.test(t) ? 'Buy It Now' : '';
+    return { soldDate, price: amount, currency, shipping: ship ? Number(ship[1].replace(/,/g, '')) : null, bids: bids ? +bids[1] : null, format };
+  }
+
   // The text of an item page. Returns null unless the page says the item sold.
   function parseItemPage(text, priceText, today) {
     const t = String(text || '').replace(/\s+/g, ' ');
@@ -103,7 +126,7 @@
       fg_rank: f.rank ?? null,
       fg_org_rank: f.orgRank ?? null,
       title,
-      url: `https://www.ebay.com/itm/${id}`,
+      url: /^\d+$/.test(id) ? `https://www.ebay.com/itm/${id}` : url,
       source_url: url,
       page,
       saved_at: new Date(now || Date.now()).toISOString(),
@@ -191,7 +214,7 @@
     let skipped = 0;
     for (const row of rows.slice(1)) {
       const id = at(row, 'item_id'), player = at(row, 'player'), price = numOrNull(at(row, 'price'));
-      if (!/^\d{6,}$/.test(id) || !player || price == null) { skipped++; continue; }
+      if (!/^(\d{6,}|130p-[a-z0-9]{4,})$/.test(id) || !player || price == null) { skipped++; continue; }
       const either = (a, b) => (at(row, a) !== '' ? at(row, a) : at(row, b));
       records.push({
         key: `${id}|${player}`,
@@ -212,7 +235,7 @@
         fg_rank: numOrNull(either('fg_rank_when_saved', 'fg_rank')),
         fg_org_rank: numOrNull(either('fg_org_rank_when_saved', 'fg_org_rank')),
         title: at(row, 'title'),
-        url: `https://www.ebay.com/itm/${id}`,
+        url: /^\d+$/.test(id) ? `https://www.ebay.com/itm/${id}` : at(row, 'url'),
         source_url: at(row, 'url'),
         page: 'import',
         saved_at: at(row, 'saved_at') || new Date().toISOString(),
@@ -242,7 +265,7 @@
   // The sales this browser saved itself (not ones loaded from others), for sharing.
   const ownSales = (records) => records.filter((r) => !r.origin || r.origin === 'browsed');
 
-  const api = { parseDate, parsePrice, parseCard, parseItemPage, itemId, record, toCsv, summarize, withCard, COLUMNS, AT_SALE_COLUMNS,
+  const api = { parse130, parseDate, parsePrice, parseCard, parseItemPage, itemId, record, toCsv, summarize, withCard, COLUMNS, AT_SALE_COLUMNS,
     isUsd, readCsv, fromCsv, merge, ownSales };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectSales = api;

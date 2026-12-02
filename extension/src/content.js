@@ -10,6 +10,11 @@
   ].join(',');
   const BADGE = 'prk-badge';
   const PANEL = 'prk-panel';
+  // 130point.com: sold results from eBay and other auction houses, read by their text, not class names.
+  const ON_130 = /(^|\.)130point\.com$/.test(location.hostname);
+  const DATE_130 = /\b\d{1,2}\s+[A-Z][a-z]{2}[a-z]*\.?\s+\d{2}(?:\d{2})?\s+\d{1,2}:\d{2}(?::\d{2})?\b/;
+  const DATE_130_ALL = new RegExp(DATE_130.source, 'g');
+  const cardOf = new WeakMap(); // 130point title element -> its result card
   const panels = new WeakMap(); // title element -> its panel
   let mlbIndex = new Map();
 
@@ -22,7 +27,41 @@
   let saveSales = true;
   let salesByPlayer = new Map(); // "name|team" -> saved sale records, for the hover card
 
+  const ownText = (el) => {
+    let t = '';
+    for (const c of el.childNodes) if (c.nodeType === Node.TEXT_NODE) t += c.nodeValue;
+    return t.replace(/\s+/g, ' ').trim();
+  };
+  // Each 130point result card is the largest block around a sale date that holds only that one date;
+  // its title is the card's longest piece of text that is not a price, date or bid count.
+  function cards130() {
+    const titles = [];
+    const seen = new Set();
+    for (const el of document.body.querySelectorAll('*')) {
+      if (el.closest(`.${PANEL}, .prk-toast, .prk-card, script, style`)) continue;
+      const t = ownText(el);
+      if (!t || t.length > 60 || !DATE_130.test(t)) continue;
+      let card = el;
+      for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+        if ((node.textContent.match(DATE_130_ALL) || []).length > 1) break;
+        card = node;
+      }
+      if (seen.has(card)) continue;
+      seen.add(card);
+      let title = null, best = 0;
+      for (const x of [card, ...card.querySelectorAll('*')]) {
+        if (x.closest(`.${PANEL}`)) continue;
+        const s = ownText(x);
+        if (s.length < 15 || s.length <= best || DATE_130.test(s) || /^[^A-Za-z]*\d[\d,.]*\s*(USD|CAD|AUD|GBP|EUR)?$/.test(s) || /\bbids?\b/i.test(s)) continue;
+        title = x; best = s.length;
+      }
+      if (title) { cardOf.set(title, card); titles.push(title); }
+    }
+    return titles;
+  }
+
   function titleElements() {
+    if (ON_130) return cards130();
     const els = new Set(document.querySelectorAll(TITLE_SELECTOR));
     // Fallback for layouts whose class names changed: any text link to a listing.
     for (const a of document.querySelectorAll('a[href*="/itm/"]')) {
@@ -176,6 +215,7 @@
 
   // Sold listings: the card (search results) or page (item page) around a title, if it says the item sold.
   function soldListing(el) {
+    if (ON_130) return sold130(el);
     const link = el.closest('a[href*="/itm/"]') || el.querySelector('a[href*="/itm/"]') ||
       (el.closest('li, .s-item, .s-card') || el).querySelector('a[href*="/itm/"]');
     const isItemPage = el.matches('h1, h1 *') || !!el.closest('.x-item-title');
@@ -192,6 +232,31 @@
     if ((text.match(/\bSold\s+(?:[A-Z][a-z]{2}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4})/g) || []).length > 1) return null;
     const sale = ProspectSales.parseCard(text);
     return sale ? { sale, id: found.id, url: found.url, page: 'search' } : null;
+  }
+
+  // A 130point card: its eBay item number when it links to eBay, else a key from the card's own link or text.
+  function sold130(el) {
+    const card = cardOf.get(el);
+    if (!card) return null;
+    const text = card.innerText || card.textContent;
+    const sale = ProspectSales.parse130(text);
+    if (!sale) return null;
+    const links = [...card.querySelectorAll('a[href]')];
+    if (card.matches('a[href]')) links.push(card);
+    let id = '', url = '';
+    for (const a of links) {
+      const m = ProspectSales.itemId(a.href) || (/[?&](?:item|itemId|item_id|itm)=(\d{9,})/i.exec(a.href) || [])[1];
+      if (m) { id = m; url = a.href; break; }
+    }
+    if (!id) {
+      const other = links.find((a) => !/130point\.com/.test(a.hostname));
+      url = other ? other.href : location.href;
+      let h = 0;
+      const basis = (other ? other.href : '') + '|' + titleText(el) + '|' + sale.soldDate + '|' + sale.price;
+      for (let i = 0; i < basis.length; i++) h = (h * 31 + basis.charCodeAt(i)) >>> 0;
+      id = '130p-' + h.toString(36);
+    }
+    return { sale, id, url, page: '130point' };
   }
 
   // The block of the page that is one listing: the element eBay marks with the listing's number, or else
@@ -215,7 +280,7 @@
   }
 
   // A small note in the corner of a Sold page that says what this tab has saved, so you know when it is done.
-  const isSoldPage = /[?&](LH_Sold|LH_Complete)=1/.test(location.search);
+  const isSoldPage = ON_130 || /[?&](LH_Sold|LH_Complete)=1/.test(location.search);
   const pageKeys = new Set();
   const pageNewItems = new Set(); // listings new to this browser, seen on this page
   let toast = null;
@@ -310,8 +375,11 @@
         if (!old && !pageKeys.has(r.key)) pageNewItems.add(r.item_id);
         pageKeys.add(r.key);
         pageSaved.set(r.key, r);
-        // Keep when it was first saved; take the newer reading of everything else.
-        all[r.key] = old ? Object.assign({}, old, r, { saved_at: old.saved_at }) : r;
+        // Keep when it was first saved; take the newer reading of everything else, except that
+        // 130point's accepted Best Offer price beats eBay's asking price for the same item.
+        const keep = old && old.format === 'Best Offer (accepted price)' && r.format === 'Best Offer'
+          ? { price: old.price, currency: old.currency, format: old.format, note: old.note } : {};
+        all[r.key] = old ? Object.assign({}, old, r, { saved_at: old.saved_at }, keep) : r;
       }
       chrome.storage.local.set({ sales: all }, () => {
         if (chrome.runtime.lastError) setToast('PropSpector: could not save sold listings (' + chrome.runtime.lastError.message + ').', 'none');
@@ -342,7 +410,7 @@
       if (!players.length) continue;
       // One panel holds every player the title names, under the title and its subtitle lines.
       const panel = document.createElement('div');
-      panel.className = PANEL;
+      panel.className = PANEL + (ON_130 && cardOf.get(el) ? ' prk-in-card' : '');
       const brand = document.createElement('span');
       brand.className = 'prk-brand';
       brand.textContent = 'PropSpector';
@@ -355,6 +423,7 @@
 
   // Where a listing's panel goes: after the item page's title block, or after a result's subtitle lines.
   function panelAnchor(el) {
+    if (ON_130 && cardOf.get(el)) { const c = cardOf.get(el); return [...c.children].filter((x) => !x.classList.contains(PANEL)).pop() || el; }
     const head = el.closest('.x-item-title');
     if (head) return head;
     const found = listingRoot(el);

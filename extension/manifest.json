@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PropSpector",
-  "version": "1.4.0",
-  "description": "Shows MLB Pipeline and FanGraphs prospect rankings on eBay card listings and logs sold prices, shared across users.",
+  "version": "1.5.0",
+  "description": "Shows MLB Pipeline and FanGraphs prospect rankings on eBay and 130point card listings, and logs sold prices shared across users.",
   "permissions": [
     "storage",
     "unlimitedStorage",
@@ -22,7 +22,9 @@
       "matches": [
         "*://*.ebay.com/*",
         "*://*.ebay.ca/*",
-        "*://*.ebay.co.uk/*"
+        "*://*.ebay.co.uk/*",
+        "*://130point.com/*",
+        "*://*.130point.com/*"
       ],
       "js": [
         "src/match.js",

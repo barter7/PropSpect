@@ -69,6 +69,9 @@ const HISTORY = {
       contentType: 'text/html',
       body: fs.readFileSync(/LH_Sold=1/.test(route.request().url()) ? path.join(__dirname, 'fixture-sold.html') : FIXTURE, 'utf8'),
     }));
+    await ctx.route(/130point\.com/, (route) => route.fulfill({
+      contentType: 'text/html', body: fs.readFileSync(path.join(__dirname, 'fixture-130point.html'), 'utf8'),
+    }));
     await ctx.route(/www\.mlb\.com/, (route) => {
       const slug = new URL(route.request().url()).pathname.split('/').filter(Boolean).pop();
       const file = MLB_DIR && path.join(MLB_DIR, slug + '.html');
@@ -288,6 +291,24 @@ const HISTORY = {
     await mgr.waitForFunction(() => /^Read 2 sales; 0 new\./.test(document.getElementById('pool-status').textContent));
     fs.rmSync(tmp2, { recursive: true, force: true });
 
+    // 130point: badges under each result, and its sold results saved (an eBay one by its item number,
+    // a Goldin one by its own link), with Best Offer sales at their accepted price.
+    await mgr.evaluate(() => chrome.storage.local.set({ saveSales: true })); // switched off above
+    const p130 = await ctx.newPage();
+    await p130.goto('https://130point.com/sales/');
+    await p130.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast-msg') || {}).textContent || ''));
+    assert.strictEqual(await p130.locator('.prk-toast-msg').innerText(), 'PropSpector: ✓ saved 2 sold listings from this page (2 new). Safe to move on.');
+    assert.deepStrictEqual(await p130.$$eval('.prk-panel .prk-name', (els) => els.map((e) => e.textContent)), ['Dario Vance', 'J.J. Okafor']);
+    assert.strictEqual(await p130.locator('.result > .prk-panel:last-child').count(), 2, 'each panel sits at the bottom of its card');
+    if (process.env.PRK_SHOTS) await p130.screenshot({ path: path.join(process.env.PRK_SHOTS, '130point.png') });
+    const s130 = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(Object.values(d.sales).filter((r) => r.page === '130point')))));
+    s130.sort((a, b) => a.player.localeCompare(b.player));
+    assert.deepStrictEqual(s130.map((r) => [r.player, r.item_id.replace(/^130p-.*/, '130p-*'), r.price, r.format, r.bids, r.sold_date, r.url]), [
+      ['Dario Vance', '356000000901', 212.5, 'Auction', 24, '2026-07-29', 'https://www.ebay.com/itm/356000000901'],
+      ['J.J. Okafor', '130p-*', 500, 'Best Offer (accepted price)', null, '2026-07-28', 'https://goldin.co/item/2025-bowman-jj-okafor-gold'],
+    ]);
+    await p130.close();
+
     // Backups: download everything, lose it, restore it; your own sales come back as yours.
     const [backupDl] = await Promise.all([mgr.waitForEvent('download'), mgr.click('#sales-download')]);
     const backup = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prk-bak-')), 'backup.csv');
@@ -296,10 +317,10 @@ const HISTORY = {
     await mgr.evaluate(() => chrome.storage.local.remove('sales'));
     await mgr.goto(`chrome-extension://${id}/options.html?manual`);
     await mgr.setInputFiles('#sales-restore', backup);
-    await mgr.waitForFunction(() => /^Restored\. Read 6 sales; 6 new\./.test(document.getElementById('sales-status').textContent));
-    await mgr.waitForFunction(() => /^5 saved by you, 1 from others\./.test(document.getElementById('pool-current').textContent));
+    await mgr.waitForFunction(() => /^Restored\. Read 9 sales; 9 new\./.test(document.getElementById('sales-status').textContent));
+    await mgr.waitForFunction(() => /^8 saved by you, 1 from others\./.test(document.getElementById('pool-current').textContent));
     const before = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(Object.keys(d.sales).length))));
-    assert.strictEqual(before, 6);
+    assert.strictEqual(before, 9);
 
     if (process.env.PRK_SHOTS) {
       const dir = process.env.PRK_SHOTS;
@@ -331,7 +352,7 @@ const HISTORY = {
     const up = await ctx.newPage();
     await up.goto(`chrome-extension://${id}/options.html?manual`);
     const kept = await up.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok([chrome.runtime.getManifest().version, Object.keys(d.sales || {}).length]))));
-    assert.deepStrictEqual(kept, ['99.0.0', 6], 'the updated copy has the same ID and every saved sale');
+    assert.deepStrictEqual(kept, ['99.0.0', 9], 'the updated copy has the same ID and every saved sale');
     fs.rmSync(newer, { recursive: true, force: true });
 
     console.log('e2e passed:', badges.join(' | '));
