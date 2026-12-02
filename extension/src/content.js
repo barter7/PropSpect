@@ -238,7 +238,13 @@
   function sold130(el) {
     const card = cardOf.get(el);
     if (!card) return null;
+    // The card's text without crossed-out prices (130point strikes the asking price of a Best Offer sale).
+    const struck = [...card.querySelectorAll('s, del, strike, *')].filter((x) => !x.closest(`.${PANEL}`) &&
+      (/^(S|DEL|STRIKE)$/.test(x.tagName) || /line-through/.test(getComputedStyle(x).textDecorationLine || '')));
+    const saved = struck.map((x) => [x, x.style.display]);
+    for (const x of struck) x.style.display = 'none';
     const text = card.innerText || card.textContent;
+    for (const [x, v] of saved) x.style.display = v;
     const sale = ProspectSales.parse130(text);
     if (!sale) return null;
     const links = [...card.querySelectorAll('a[href]')];

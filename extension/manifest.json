@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PropSpector",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Shows MLB Pipeline and FanGraphs prospect rankings on eBay and 130point card listings, and logs sold prices shared across users.",
   "permissions": [
     "storage",

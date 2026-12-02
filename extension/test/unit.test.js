@@ -423,3 +423,13 @@ test('the accepted offer price from 130point replaces eBay\'s asking price', () 
   // ...and the medians now count it.
   assert.strictEqual(Sales.summarize([m.sales[ebay.key]]).median, 240);
 });
+
+test('130point Best Offer: the accepted price, not the crossed-out asking price', () => {
+  const s = Sales.parse130('2024 Bowman Draft Carson Benge #CPA-CBG 1st Bowman Gold Refractor Autograph /50\n$1,800.00 USD\n$1,450.00 USD\nBest Offer Accepted\n06 May 26 16:25:59');
+  assert.deepStrictEqual([s.price, s.format, s.soldDate], [1450, Sales.ACCEPTED, '2026-05-06']);
+  // A fixed-price sale keeps its one price.
+  assert.strictEqual(Sales.parse130('Carson Benge Signed 1st Bowman Paper Auto PSA 10\n$129.99 USD\nFixed Price\n07 May 26 07:59:30').price, 129.99);
+  // Re-reading a sale saved at the wrong price corrects it.
+  const wrong = { key: 'k', price: 1800, currency: '$', format: Sales.ACCEPTED, page: '130point', saved_at: 'x' };
+  assert.strictEqual(Sales.better(wrong, Object.assign({}, wrong, { price: 1450 })).price, 1450);
+});

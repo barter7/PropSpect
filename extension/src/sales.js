@@ -85,8 +85,13 @@
     if (d && MONTHS[d[2].toLowerCase()] != null) soldDate = iso(d[3].length === 2 ? 2000 + +d[3] : +d[3], MONTHS[d[2].toLowerCase()], +d[1]);
     else soldDate = parseDate(t);
     if (!soldDate) return null;
-    const p = /(?:(US|C|CA|AU)?\s?([$£€])\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)(?:\s*(USD|CAD|AUD|GBP|EUR)\b)?|(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})\s*(USD|CAD|AUD|GBP|EUR)\b)/.exec(t);
-    if (!p) return null;
+    // Prices before the sale date. A Best Offer card shows the crossed-out asking price first and the
+    // accepted price after it, so with several prices there the last one is what was paid.
+    const PRICE = /(?:(US|C|CA|AU)?\s?([$£€])\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)(?:\s*(USD|CAD|AUD|GBP|EUR)\b)?|(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})\s*(USD|CAD|AUD|GBP|EUR)\b)/g;
+    const head = d ? t.slice(0, d.index) : t;
+    const prices = [...head.matchAll(PRICE)].filter((x) => !/^\+/.test(head.slice(Math.max(0, x.index - 2), x.index).trim()));
+    if (!prices.length) return null;
+    const p = /best offer/i.test(t) ? prices[prices.length - 1] : prices[0];
     const amount = Number((p[3] || p[5]).replace(/,/g, ''));
     const code = p[4] || p[6];
     const currency = code ? CODES[code] : p[1] ? ({ US: '$', C: 'C$', CA: 'C$', AU: 'AU$' })[p[1]] : p[2];
