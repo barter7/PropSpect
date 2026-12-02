@@ -68,6 +68,7 @@
 
   // Best overall rank from either source; club-only players follow, by club rank.
   function sortKey(p) {
+    if (p.former) return 5000 + (p.former.rank != null ? p.former.rank : 1000 + (p.former.orgRank || 999));
     const srcs = [p.mlb, p.fg].filter(Boolean);
     const overall = srcs.map((s) => s.rank).filter((r) => r != null);
     if (overall.length) return Math.min(...overall);
@@ -87,8 +88,51 @@
     return 4;
   }
 
+  // The badge's buttons: MLB Top 100 rank, club rank, FanGraphs FV, and the position.
+  // tier 1 elite (gold), 2 strong (green), 3 solid (blue), 4 fringe (slate), 0 not ranked (grey).
+  const rankTier = (r) => (r == null ? 0 : r <= 10 ? 1 : r <= 50 ? 2 : r <= 100 ? 3 : 4);
+  const clubTier = (r) => (r == null ? 0 : r <= 3 ? 1 : r <= 10 ? 2 : r <= 20 ? 3 : 4);
+  const fvTier = (fv) => { const v = parseInt(fv, 10); return !v ? 0 : v >= 60 ? 1 : v >= 50 ? 2 : v >= 45 ? 3 : 4; };
+  const mlbListName = (label) => (/^(\d{4})-preseason$/.test(label) ? `${label.slice(0, 4)} preseason` : label);
+  function chips(p) {
+    if (p.former) {
+      const f = p.former, m = f.mlb;
+      return [
+        { kind: 'former', label: '', value: 'Former prospect', tier: -2, title: `Not on a current prospect list. Last on FanGraphs' ${f.list} list.` },
+        { kind: 'mlb', label: 'MLB', value: m && m.rank != null ? `#${m.rank}` : 'NR', tier: rankTier(m ? m.rank : null),
+          title: m ? `MLB Pipeline, last list he was on (${mlbListName(m.label)}): ` + (m.rank != null ? `Top 100 #${m.rank}` : 'not in the Top 100') +
+            (m.orgRank != null ? `, #${m.orgRank} in club` : '') : 'Not on the saved MLB Pipeline lists' },
+        { kind: 'club', label: p.team || 'Club', value: f.orgRank != null ? `#${f.orgRank}` : 'NR', tier: clubTier(f.orgRank),
+          title: `Club rank on FanGraphs' ${f.list} list` },
+        { kind: 'fv', label: 'FV', value: f.fv || '—', tier: fvTier(f.fv),
+          title: `FanGraphs Future Value on the ${f.list} list` + (f.rank != null ? `, Top 100 #${f.rank}` : '') },
+        ...(p.pos ? [{ kind: 'pos', label: '', value: p.pos, tier: -1, title: 'Position' }] : []),
+      ];
+    }
+    const mlbRank = p.mlb ? p.mlb.rank : null;
+    const fgRank = p.fg ? p.fg.rank : null;
+    const club = p.mlb && p.mlb.orgRank != null ? { rank: p.mlb.orgRank, src: 'MLB Pipeline' }
+      : p.fg && p.fg.orgRank != null ? { rank: p.fg.orgRank, src: 'FanGraphs' } : null;
+    const fv = p.fg && p.fg.fv ? p.fg.fv : '';
+    const out = [
+      { kind: 'mlb', label: 'MLB', value: mlbRank != null ? `#${mlbRank}` : 'NR', tier: rankTier(mlbRank),
+        title: mlbRank != null ? `MLB Pipeline Top 100: #${mlbRank}` : p.mlb ? 'Not in MLB Pipeline\'s Top 100' : 'Not ranked by MLB Pipeline' },
+      { kind: 'club', label: p.team || 'Club', value: club ? `#${club.rank}` : 'NR', tier: clubTier(club && club.rank),
+        title: club ? `#${club.rank} in the ${p.team || 'club'} system (${club.src})` : 'No club ranking' },
+      { kind: 'fv', label: 'FV', value: fv || '—', tier: fvTier(fv),
+        title: fv ? `FanGraphs Future Value ${fv}` + (fgRank != null ? `, Top 100 #${fgRank}` : '') : 'Not graded by FanGraphs' },
+    ];
+    if (p.pos) out.push({ kind: 'pos', label: '', value: p.pos, tier: -1, title: 'Position' });
+    return out;
+  }
+
   // "NYM 3B/SS · MLB #68 · FG 50 #44"; a club-only rank reads "MLB org 3" / "FG 45+ org 2".
   function badgeText(p) {
+    if (p.former) {
+      return [[p.team, p.pos].filter(Boolean).join(' '), 'former',
+        ['FG', p.former.fv, p.former.rank != null ? '#' + p.former.rank : p.former.orgRank != null ? 'org ' + p.former.orgRank : ''].filter(Boolean).join(' ') + ` (${p.former.list})`]
+        .filter(Boolean).join(' \u00b7 ');
+    }
     const parts = [[p.team, p.pos].filter(Boolean).join(' ')];
     if (p.mlb) parts.push('MLB ' + (p.mlb.rank != null ? '#' + p.mlb.rank : 'org ' + p.mlb.orgRank));
     if (p.fg) {
@@ -100,6 +144,15 @@
 
   function describe(p) {
     const lines = [p.name + (p.team || p.pos ? ` (${[p.team, p.pos].filter(Boolean).join(' ')})` : '')];
+    if (p.former) {
+      const f = p.former, m = f.mlb;
+      lines.push('Status: not on a current prospect list');
+      lines.push(`FanGraphs, last on ${f.list}: ` + [f.fv ? `${f.fv} FV` : '', f.rank != null ? `#${f.rank} overall` : 'not in Top 100',
+        f.orgRank != null ? `#${f.orgRank} in club` : ''].filter(Boolean).join(', '));
+      lines.push(m ? `MLB Pipeline, last on ${mlbListName(m.label)}: ` + [m.rank != null ? `#${m.rank} overall` : 'not in Top 100',
+        m.orgRank != null ? `#${m.orgRank} in club` : ''].filter(Boolean).join(', ') : 'MLB Pipeline: not on the saved lists');
+      return lines.join('\n');
+    }
     const ranks = (s) => [s.rank != null ? `#${s.rank} overall` : 'not in Top 100', s.orgRank != null ? `#${s.orgRank} in club` : '']
       .filter(Boolean).join(', ');
     lines.push('MLB Pipeline: ' + (p.mlb ? ranks(p.mlb) : 'not ranked'));
@@ -146,7 +199,7 @@
     return found;
   }
 
-  const api = { tokenize, nameTokens, normTeam, combine, sortKey, tier, badgeText, describe, buildIndex, findPlayers };
+  const api = { chips, rankTier, clubTier, fvTier, tokenize, nameTokens, normTeam, combine, sortKey, tier, badgeText, describe, buildIndex, findPlayers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectMatch = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

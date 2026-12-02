@@ -116,7 +116,7 @@
   const CARD_COLUMNS = ['year', 'product', 'first_bowman', 'auto', 'variant', 'numbered_to', 'serial', 'graded', 'grader', 'grade', 'auto_grade', 'noise'];
   const COLUMNS = ['sold_date', 'player', 'team', 'pos', 'price', 'currency', 'shipping', 'format', 'note', 'bids',
     ...CARD_COLUMNS, ...AT_SALE_COLUMNS, 'fg_fv_when_saved', 'fg_rank_when_saved', 'fg_org_rank_when_saved', 'mlb_rank_when_saved',
-    'mlb_org_rank_when_saved', 'title', 'url', 'item_id', 'saved_at'];
+    'mlb_org_rank_when_saved', 'title', 'url', 'item_id', 'players_in_listing', 'saved_at'];
 
   // The card fields, read from the title now rather than when saved, so a better reading reaches old rows too.
   function withCard(r) {
@@ -134,7 +134,11 @@
       const s = v == null ? '' : String(v);
       return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const rows = records.map((r) => Object.assign(withCard(r), ctx ? AsOf.atSale(r, ctx) : {})).sort((a, b) => (b.sold_date || '').localeCompare(a.sold_date || '') || a.player.localeCompare(b.player));
+    // A two-player card is one row per player; this says how many rows share the listing,
+    // so totals across players can count each eBay item once.
+    const perItem = new Map();
+    for (const r of records) perItem.set(r.item_id, (perItem.get(r.item_id) || 0) + 1);
+    const rows = records.map((r) => Object.assign(withCard(r), ctx ? AsOf.atSale(r, ctx) : {}, { players_in_listing: perItem.get(r.item_id) })).sort((a, b) => (b.sold_date || '').localeCompare(a.sold_date || '') || a.player.localeCompare(b.player));
     return [COLUMNS.join(','), ...rows.map((r) => COLUMNS.map((c) => cell(r[c])).join(','))].join('\n') + '\n';
   }
 

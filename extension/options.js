@@ -150,8 +150,10 @@ function salesCtx() {
 function drawSales() {
   const saved = Object.values(state.sales || {});
   const players = new Set(saved.map((r) => r.player)).size;
+  // Listings, not rows: a two-player card is one listing with a row for each player.
+  const listings = new Set(saved.map((r) => r.item_id)).size;
   $('sales-current').textContent = saved.length
-    ? `${fmt(saved.length)} sold listings saved for ${fmt(players)} players.`
+    ? `${fmt(listings)} sold listings saved for ${fmt(players)} players` + (listings < saved.length ? ` (${fmt(saved.length - listings)} are two-player cards, listed under each player).` : '.')
     : 'No sold listings saved yet.';
   const own = ProspectSales.ownSales(saved).length;
   const pool = state.pool;
@@ -186,6 +188,22 @@ function drawSales() {
     a.title = r.title;
     td.appendChild(a);
     tr.appendChild(td);
+    // Remove one sale (say, one saved under the wrong player).
+    const rmTd = document.createElement('td');
+    const rm = document.createElement('button');
+    rm.className = 'quiet';
+    rm.type = 'button';
+    rm.textContent = 'Remove';
+    rm.title = `Remove this sale from ${r.player}`;
+    rm.addEventListener('click', () => {
+      chrome.storage.local.get('sales', ({ sales }) => {
+        const all = sales || {};
+        delete all[r.key];
+        chrome.storage.local.set({ sales: all });
+      });
+    });
+    rmTd.appendChild(rm);
+    tr.appendChild(rmTd);
     body.appendChild(tr);
   }
   $('sales-more').textContent = rows.length > 250 ? `Showing the 250 most recent of ${fmt(rows.length)}. The CSV has them all.`

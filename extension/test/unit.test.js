@@ -197,6 +197,7 @@ test('summarizes and exports sales, leaving Best Offer asking prices out of the 
   assert.strictEqual(csv.length, 4);
   assert.strictEqual(csv[1].split(',').slice(0, 9).join(','), '2026-11-22,Dario Vance,PIT,SS,900,$,,Best Offer,asking price; accepted offer not shown');
   assert.ok(csv[3].includes('"Dario Vance, ""Auto"""'));
+  assert.ok(csv.slice(1).every((l) => /,1,[^,]*$/.test(l)), 'each listing has one player here');
   assert.strictEqual(Sales.summarize([]), null);
 });
 
@@ -316,4 +317,29 @@ test('reads shared sales CSVs back, merges without duplicates, and prices only U
   assert.throws(() => Sales.fromCsv('a,b\n1,2'), /not a PropSpector sales CSV/);
   const bad = Sales.fromCsv('item_id,player,price\nabc,Someone,5\n356000000009,,5\n356000000010,Kai Sato,x\n');
   assert.deepStrictEqual([bad.records.length, bad.skipped], [0, 3]);
+});
+
+test('former prospects get badges with their last ranks', () => {
+  const file = (name, rows) => ({ name, text: 'Name,Org,Pos,Top 100,Org Rk,FV,Sign Yr,playerId\n' + rows.join('\n') });
+  const h = History.buildHistory([
+    file('2024r.csv', ['Carson Benge,NYM,CF,40,2,55,2024,sa1', 'Dario Vance,PIT,SS,,5,45,2022,sa2']),
+    file('2025r.csv', ['Dario Vance,PIT,SS,90,3,50,2022,sa2', 'Kai Sato,NYM,C,,4,45,2024,sa3']),
+  ], parseList);
+  const current = combine(null, { players: History.latestList(h) });
+  const snaps = { '2024-preseason': { label: '2024-preseason', date: '2024-01-20', players: [['Carson Benge', 'NYM', 33, 2]] } };
+  const former = History.formerProspects(h, current, snaps);
+  assert.deepStrictEqual(former.map((p) => p.name), ['Carson Benge'], 'graduated from the Mets list');
+  const f = former[0];
+  assert.deepStrictEqual(f.former, { list: '2024 Report', fv: '55', orgRank: 2, rank: 40, mlb: { label: '2024-preseason', team: 'NYM', rank: 33, orgRank: 2 } });
+  const ch = require('../src/match.js').chips(f);
+  assert.deepStrictEqual(ch.map((c) => `${c.label} ${c.value}`.trim()), ['Former prospect', 'MLB #33', 'NYM #2', 'FV 55', 'CF']);
+  assert.strictEqual(badgeText(f), 'NYM CF · former · FG 55 #40 (2024 Report)');
+  assert.match(describe(f), /Status: not on a current prospect list\nFanGraphs, last on 2024 Report: 55 FV, #40 overall, #2 in club\nMLB Pipeline, last on 2024 preseason: #33 overall, #2 in club/);
+  // Current players come before former ones of the same name in matching.
+  const idx = buildIndex(current.concat(former));
+  assert.deepStrictEqual(findPlayers('2024 Bowman Chrome Carson Benge 1st Auto', idx).map((p) => !!p.former), [true]);
+  // The three buttons for a current player.
+  const cur = combine({ players: [{ rank: 12, orgRank: 1, name: 'Dario Vance', team: 'PIT', pos: 'SS' }] }, { players: History.latestList(h) })[0];
+  assert.deepStrictEqual(require('../src/match.js').chips(cur).map((c) => [`${c.label} ${c.value}`.trim(), c.tier]),
+    [['MLB #12', 2], ['PIT #1', 1], ['FV 50', 2], ['SS', -1]]);
 });

@@ -41,12 +41,13 @@ function search() {
 }
 
 function draw() {
-  chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales', 'update'], ({ mlb, fg, history: h, enabled, saveSales, sales, update }) => {
+  chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales', 'update', 'mlbSnaps'], ({ mlb, fg, history: h, enabled, saveSales, sales, update, mlbSnaps }) => {
     $('update').hidden = !(update && update.available && update.latest !== chrome.runtime.getManifest().version);
     if (update) $('update-version').textContent = update.latest;
     history = h || null;
     historyIndex = ProspectHistory.indexHistory(history);
-    players = ProspectMatch.combine(mlb, fg);
+    const current = ProspectMatch.combine(mlb, fg);
+    players = current.concat(ProspectHistory.formerProspects(history, current, mlbSnaps));
     $('enabled').checked = enabled !== false;
     $('saveSales').checked = saveSales !== false;
     const n = Object.keys(sales || {}).length;

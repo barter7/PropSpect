@@ -73,17 +73,38 @@ repository's ranking files).
 
 ## Reading a badge
 
-`CLUB POS · MLB <rank> · FG <FV> <rank>`
+Each ranked player named in a title gets a row of buttons in front of it,
+coloured by how good the ranking is: **gold** elite, **green** strong,
+**blue** solid, **slate** fringe, **grey** not ranked.
 
-- `#44` is an overall (Top 100) rank; `org 3` is a rank within the club, shown
-  when the player is outside that source's Top 100.
-- `FG 50` is FanGraphs' Future Value on the 20-80 scale. FanGraphs treats the
-  FV tier as more telling than the ordinal rank, and a `+` (`45+`) marks a
-  player thought to have a chance to break out.
-- A source that does not rank the player is left out.
-- Colour is the better of the two views: gold for a top-10 rank or 60+ FV,
-  green for top 50 or 50+ FV, blue for top 100 or 45/45+ FV, grey otherwise.
-- Hover for both sources' overall and club ranks and the dates of the data.
+| Button | Shows | Gold | Green | Blue | Slate |
+| --- | --- | --- | --- | --- | --- |
+| `MLB #12` | MLB Pipeline Top 100 rank (`NR` outside it) | 1-10 | 11-50 | 51-100 | 100+ |
+| `NYM #3` | Rank in his club's system (MLB Pipeline, else FanGraphs) | 1-3 | 4-10 | 11-20 | 21+ |
+| `FV 55` | FanGraphs Future Value | 60+ | 50-55 | 45-45+ | 40+ and below |
+
+A white tag gives his position. **Former prospect** (dark) marks a player on
+no current list, such as a graduate like Carson Benge: his buttons show the
+ranks of the last FanGraphs and MLB Pipeline lists he was on. Hover or click
+any button for both sources in full and his history chart.
+
+## Duplicates
+
+- Each sale is stored once per **eBay item number and player**. Seeing the
+  same listing again (a reload, another search, its item page, or someone
+  else's shared file) updates that one entry instead of adding another.
+- A relisted card that sells again has a new item number: that is a second
+  real sale and is kept.
+- A two-player card is one entry per player, so each player's prices include
+  it; the CSV's `players_in_listing` says how many entries share the item,
+  and the dashboard's totals by parallel count each item once.
+- A multi-quantity listing ("10 sold") is one item number, so only one of its
+  sales is recorded.
+- Each listing on a results page is read only from its own block (the part of
+  the page whose links all point to one item), so a neighbouring listing's
+  price or date can't be attached to it. The corner note's **Show what was
+  saved** lists every sale from the page with a **Remove** button, and the
+  settings page's sales table has the same button.
 
 ## Ranking history
 

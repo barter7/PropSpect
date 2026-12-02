@@ -44,10 +44,28 @@
 
   function makeBadge(p) {
     const badge = document.createElement('span');
-    badge.className = `${BADGE} prk-t${ProspectMatch.tier(p)}`;
-    badge.textContent = ProspectMatch.badgeText(p);
+    badge.className = BADGE;
+    badge.dataset.summary = ProspectMatch.badgeText(p);
+    badge.setAttribute('aria-label', `${p.name}: ${badge.dataset.summary}`);
+    for (const c of ProspectMatch.chips(p)) {
+      const chip = document.createElement('span');
+      chip.className = `prk-chip prk-${c.kind} prk-tier${c.tier}`;
+      chip.title = c.title;
+      if (c.label) {
+        const l = document.createElement('span');
+        l.className = 'prk-chip-label';
+        l.textContent = c.label;
+        chip.append(l, document.createTextNode(' '));
+      }
+      const v = document.createElement('b');
+      v.textContent = c.value;
+      chip.appendChild(v);
+      badge.appendChild(chip);
+    }
     badge.addEventListener('mouseenter', () => showCard(badge, p));
     badge.addEventListener('mouseleave', hideCardSoon);
+    // Clicking a badge inside a listing link shows the card instead of opening the listing.
+    badge.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); showCard(badge, p); });
     return badge;
   }
 
@@ -121,11 +139,33 @@
       const sale = id && ProspectSales.parseItemPage(document.body.innerText, priceEl ? priceEl.textContent : '');
       return sale ? { sale, id, url: location.href, page: 'item' } : null;
     }
-    const cardEl = el.closest('li.s-item, li.s-card, .s-item, .s-card, li') || el.parentElement;
-    const id = link && ProspectSales.itemId(link.href);
-    if (!cardEl || !id || /^12345678/.test(id)) return null; // eBay's placeholder card
-    const sale = ProspectSales.parseCard(cardEl.innerText || cardEl.textContent);
-    return sale ? { sale, id, url: link.href, page: 'search' } : null;
+    const found = listingRoot(el);
+    if (!found || /^12345678/.test(found.id)) return null; // eBay's placeholder card
+    const text = found.root.innerText || found.root.textContent;
+    // One listing has one "Sold" date; two means the block holds more than one listing.
+    if ((text.match(/\bSold\s+(?:[A-Z][a-z]{2}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4})/g) || []).length > 1) return null;
+    const sale = ProspectSales.parseCard(text);
+    return sale ? { sale, id: found.id, url: found.url, page: 'search' } : null;
+  }
+
+  // The block of the page that is one listing: the element eBay marks with the listing's number, or else
+  // the largest block around the title whose item links all point to one item. Never a block with two items.
+  function listingRoot(el) {
+    const marked = el.closest('[data-listingid], [data-listing-id], [data-itemid]');
+    if (marked) {
+      const id = String(marked.getAttribute('data-listingid') || marked.getAttribute('data-listing-id') || marked.getAttribute('data-itemid') || '');
+      if (/^\d{9,}$/.test(id)) return { root: marked, id, url: `https://www.ebay.com/itm/${id}` };
+    }
+    let node = el, best = null;
+    while (node && node !== document.body) {
+      const links = [...node.querySelectorAll('a[href*="/itm/"]')];
+      if (node.matches && node.matches('a[href*="/itm/"]')) links.push(node);
+      const ids = new Set(links.map((a) => ProspectSales.itemId(a.href)).filter(Boolean));
+      if (ids.size > 1) break;
+      if (ids.size === 1) best = { root: node, id: [...ids][0], url: links.find((a) => ProspectSales.itemId(a.href)).href };
+      node = node.parentElement;
+    }
+    return best;
   }
 
   // A small note in the corner of a Sold page that says what this tab has saved, so you know when it is done.
@@ -134,17 +174,54 @@
   const pageNewItems = new Set(); // listings new to this browser, seen on this page
   let toast = null;
   let lookTimer = null;
+  const pageSaved = new Map(); // key -> record saved from this page, for the list in the note
   function setToast(text, state) {
     if (!toast) {
       toast = document.createElement('div');
       toast.className = 'prk-toast';
       toast.setAttribute('role', 'status');
-      toast.title = 'PropSpector. Click to hide.';
-      toast.addEventListener('click', () => { toast.hidden = true; });
+      toast.innerHTML = '<div class="prk-toast-top"><span class="prk-toast-msg"></span><button class="prk-toast-x" type="button" aria-label="Hide">×</button></div>' +
+        '<button class="prk-toast-more" type="button" hidden>Show what was saved</button><ol class="prk-toast-list" hidden></ol>';
+      toast.querySelector('.prk-toast-x').addEventListener('click', () => { toast.hidden = true; });
+      toast.querySelector('.prk-toast-more').addEventListener('click', () => {
+        const list = toast.querySelector('.prk-toast-list');
+        list.hidden = !list.hidden;
+        toast.querySelector('.prk-toast-more').textContent = list.hidden ? 'Show what was saved' : 'Hide the list';
+        drawSavedList();
+      });
       document.body.appendChild(toast);
     }
     toast.dataset.state = state;
-    toast.textContent = text;
+    toast.querySelector('.prk-toast-msg').textContent = text;
+    toast.querySelector('.prk-toast-more').hidden = state !== 'done';
+  }
+  // Each sale saved from this page, so a wrong one can be spotted and removed here.
+  function drawSavedList() {
+    const list = toast && toast.querySelector('.prk-toast-list');
+    if (!list || list.hidden) return;
+    list.textContent = '';
+    for (const r of pageSaved.values()) {
+      const li = document.createElement('li');
+      const who = document.createElement('b');
+      who.textContent = r.player;
+      const what = document.createElement('span');
+      what.textContent = ` ${r.currency || '$'}${Number(r.price).toFixed(2)} · ${r.sold_date || 'date unknown'} · ${r.title}`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = 'Remove';
+      rm.title = 'This sale is not this player, or is wrong: remove it';
+      rm.addEventListener('click', () => {
+        chrome.storage.local.get('sales', ({ sales }) => {
+          const all = sales || {};
+          delete all[r.key];
+          pageSaved.delete(r.key);
+          pageKeys.delete(r.key);
+          chrome.storage.local.set({ sales: all }, () => { showSaved(); drawSavedList(); });
+        });
+      });
+      li.append(who, what, rm);
+      list.appendChild(li);
+    }
   }
   function showLooking() {
     if (!isSoldPage || !saveSales || !list || pageKeys.size) return;
@@ -158,6 +235,7 @@
     const listings = new Set([...pageKeys].map((k) => k.split('|')[0])).size;
     setToast(`PropSpector: ✓ saved ${listings} sold listing${listings === 1 ? '' : 's'} from this page` +
       ` (${pageNewItems.size} new). Safe to move on.`, 'done');
+    drawSavedList();
   }
 
   const pending = new Map();
@@ -185,6 +263,7 @@
         const old = all[r.key];
         if (!old && !pageKeys.has(r.key)) pageNewItems.add(r.item_id);
         pageKeys.add(r.key);
+        pageSaved.set(r.key, r);
         // Keep when it was first saved; take the newer reading of everything else.
         all[r.key] = old ? Object.assign({}, old, r, { saved_at: old.saved_at }) : r;
       }
@@ -225,12 +304,14 @@
   }
 
   function load() {
-    chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales'], (data) => {
+    chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales', 'mlbSnaps'], (data) => {
       saveSales = data.saveSales !== false;
       indexSales(data.sales);
       history = data.history || null;
       historyIndex = ProspectHistory.indexHistory(history);
-      const players = ProspectMatch.combine(data.mlb, data.fg);
+      const current = ProspectMatch.combine(data.mlb, data.fg);
+      // Former prospects (graduated or off the lists) get badges too, with their last ranks.
+      const players = current.length ? current.concat(ProspectHistory.formerProspects(history, current, data.mlbSnaps)) : current;
       list = players.length ? players : null;
       enabled = data.enabled !== false;
       index = ProspectMatch.buildIndex(players);

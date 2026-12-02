@@ -501,16 +501,19 @@
   });
   dash.calc('variant_prices', {
     title: 'Median sold price by parallel',
-    description: 'Sold listings of the players the filters keep and the cards chosen, grouped by parallel and numbering, with the median price (Best Offer sales left out, since eBay hides the accepted offer).',
+    description: 'Sold listings of the players the filters keep and the cards chosen, grouped by parallel and numbering, with the median price. Each eBay item counts once, so a two-player card is one sale. Best Offer sales and other currencies are left out of prices.',
     inputs: ['players', 'sales'],
     fn: (players, sales) => {
       const prm = P();
       const keep = new Set(filtered(players, { nosort: true, list: '' }).map((r) => r.key));
       const groups = new Map();
+      const seen = new Set(); // a two-player card is one sale here, not one per player
       for (const [key, list] of salesFor(players, sales)) {
         if (!keep.has(key)) continue;
         for (const s of list) {
           if (!cardOk(s, prm)) continue;
+          if (s.item_id && seen.has(s.item_id)) continue;
+          if (s.item_id) seen.add(s.item_id);
           const label = cardLabel(s);
           if (!groups.has(label)) groups.set(label, { parallel: label, numbered_to: num(s.numbered_to), sales: 0, prices: [] });
           const g = groups.get(label);

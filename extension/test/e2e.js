@@ -103,7 +103,7 @@ const HISTORY = {
     await page.bringToFront();
     await page.waitForFunction(() => document.querySelectorAll('.prk-badge').length >= 1);
     await page.waitForTimeout(500);
-    const synced = await page.$$eval('.prk-badge', (els) => els.map((e) => e.textContent));
+    const synced = await page.$$eval('.prk-badge', (els) => els.map((e) => e.dataset.summary));
     if (MLB_DIR) {
       // Real-data run: also import a real Board export if given, then report and stop.
       if (process.env.PRK_FG_CSV) {
@@ -118,7 +118,7 @@ const HISTORY = {
         await page.waitForTimeout(800);
       }
       if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
-      console.log(syncStatus, '\n' + (await page.$$eval('.prk-badge', (els) => els.map((x) => x.textContent))).join(' | '));
+      console.log(syncStatus, '\n' + (await page.$$eval('.prk-badge', (els) => els.map((x) => x.dataset.summary))).join(' | '));
       return;
     }
     assert.strictEqual(syncStatus, 'Synced 3 players (2 in the Top 100). 28 page(s) could not be read.');
@@ -141,7 +141,7 @@ const HISTORY = {
 
     await page.bringToFront();
     await page.waitForFunction(() => document.querySelectorAll('.prk-badge').length === 7);
-    const badges = await page.$$eval('.prk-badge', (els) => els.map((e) => e.textContent));
+    const badges = await page.$$eval('.prk-badge', (els) => els.map((e) => e.dataset.summary));
     assert.deepStrictEqual(badges, [
       'PIT SS · MLB #1 · FG 60 #2', 'STL 2B · FG 45+ org 4', 'MIL SS · FG 40 org 12',
       'LAD RHP · MLB #77 · FG 50 #30', 'PIT SS · MLB #1 · FG 60 #2', 'PIT C · MLB org 5', 'SEA CF · FG 40+ org 9',
@@ -171,7 +171,7 @@ const HISTORY = {
       'Loaded 6 lists (2023r, 2023u, 2024r, 2024u, 2025r, 2025u), 3 players. Also 1 past MLB Pipeline list.');
     assert.match(await mgr.locator('#fg-current').innerText(), /^3 players .* from the history files, through 2025 Updated,/);
     await page.bringToFront();
-    await page.waitForFunction(() => document.querySelector('.prk-badge').textContent === 'PIT SS · MLB #1 · FG 60 #2');
+    await page.waitForFunction(() => document.querySelector('.prk-badge').dataset.summary === 'PIT SS · MLB #1 · FG 60 #2');
     await page.locator('.prk-badge').first().hover();
     await page.waitForSelector('.prk-card svg');
     assert.strictEqual(await page.locator('.prk-card .prk-readout').innerText(), '2025 Updated: 60 FV · club #1 · Top 100 #2');
@@ -190,13 +190,13 @@ const HISTORY = {
     await sold.goto('https://www.ebay.com/sch/i.html?_nkw=bowman+auto&LH_Sold=1&LH_Complete=1');
     await mgr.goto(`chrome-extension://${id}/options.html?manual`);
     // The page says when it is done.
-    await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast') || {}).textContent || ''));
-    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (3 new). Safe to move on.');
+    await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast-msg') || {}).textContent || ''));
+    assert.strictEqual(await sold.locator('.prk-toast-msg').innerText(), 'PropSpector: ✓ saved 4 sold listings from this page (4 new). Safe to move on.');
     await sold.reload();
-    await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast') || {}).textContent || ''));
-    assert.strictEqual(await sold.locator('.prk-toast').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (0 new). Safe to move on.');
+    await sold.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast-msg') || {}).textContent || ''));
+    assert.strictEqual(await sold.locator('.prk-toast-msg').innerText(), 'PropSpector: ✓ saved 4 sold listings from this page (0 new). Safe to move on.');
     if (process.argv[4]) await sold.screenshot({ path: process.argv[4] });
-    await mgr.waitForFunction(() => /^4 sold listings saved for 3 players/.test(document.getElementById('sales-current').textContent));
+    await mgr.waitForFunction(() => /^4 sold listings saved for 4 players \(1 are two-player cards, listed under each player\)\./.test(document.getElementById('sales-current').textContent));
     const saved = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(d.sales))));
     const brief = Object.values(saved).map((r) => [r.player, r.team, r.sold_date, r.price, r.format, r.bids, r.shipping, r.item_id, r.fg_fv, r.mlb_rank])
       .sort((a, b) => (a[7] + a[0]).localeCompare(b[7] + b[0]));
@@ -205,6 +205,8 @@ const HISTORY = {
       ['Dario Vance', 'PIT', '2026-11-03', 310, 'Buy It Now', null, 0, '356000000002', '60', 1],
       ['Kai Sato-Reyes', 'LAD', '2026-11-03', 310, 'Buy It Now', null, 0, '356000000002', '50', 77],
       ['J.J. Okafor', 'STL', '2026-10-30', 45, 'Best Offer', null, 1.25, '356000000003', '45+', null],
+      // Two listings in one list item: Pell Grantham gets his own sale, not the $199.99 one beside it.
+      ['Pell Grantham', 'PIT', '2026-11-29', 350, 'Buy It Now', null, null, '356000000021', '', null],
     ]);
     // The hover card on eBay shows what has been saved for that player.
     await sold.bringToFront();
@@ -215,10 +217,10 @@ const HISTORY = {
     await mgr.bringToFront();
     const [dl] = await Promise.all([mgr.waitForEvent('download'), mgr.click('#sales-download')]);
     const csv = fs.readFileSync(await dl.path(), 'utf8').split('\n');
-    assert.strictEqual(csv[0], 'sold_date,player,team,pos,price,currency,shipping,format,note,bids,year,product,first_bowman,auto,variant,numbered_to,serial,graded,grader,grade,auto_grade,noise,fg_list_at_sale,fg_fv_at_sale,fg_rank_at_sale,fg_org_rank_at_sale,mlb_list_at_sale,mlb_rank_at_sale,mlb_org_rank_at_sale,fg_fv_when_saved,fg_rank_when_saved,fg_org_rank_when_saved,mlb_rank_when_saved,mlb_org_rank_when_saved,title,url,item_id,saved_at');
+    assert.strictEqual(csv[0], 'sold_date,player,team,pos,price,currency,shipping,format,note,bids,year,product,first_bowman,auto,variant,numbered_to,serial,graded,grader,grade,auto_grade,noise,fg_list_at_sale,fg_fv_at_sale,fg_rank_at_sale,fg_org_rank_at_sale,mlb_list_at_sale,mlb_rank_at_sale,mlb_org_rank_at_sale,fg_fv_when_saved,fg_rank_when_saved,fg_org_rank_when_saved,mlb_rank_when_saved,mlb_org_rank_when_saved,title,url,item_id,players_in_listing,saved_at');
     // Ranks on the sale date: FanGraphs 2025 Updated (counts from Aug 1, 2025); MLB from the list synced in this test,
     // read after the sale (the 2025 preseason list is too old to stand for a November 2026 sale).
-    assert.match(csv[1], /^2026-11-20,Dario Vance,PIT,SS,1234.56,\$,4.99,Auction,,12,2025,Bowman Chrome,yes,yes,Numbered,99,,yes,PSA,10,,,2025u,60,2,1,(\d{4}-\d{2}-\d{2} \(read after the sale\),1,1|,,),60,2,1,1,1,2025 Bowman Chrome 1st Dario Vance Auto \/99 PSA 10,https:\/\/www.ebay.com\/itm\/356000000001,356000000001,/);
+    assert.match(csv.find((l) => l.startsWith('2026-11-20,Dario Vance')), /^2026-11-20,Dario Vance,PIT,SS,1234.56,\$,4.99,Auction,,12,2025,Bowman Chrome,yes,yes,Numbered,99,,yes,PSA,10,,,2025u,60,2,1,(\d{4}-\d{2}-\d{2} \(read after the sale\),1,1|,,),60,2,1,1,1,2025 Bowman Chrome 1st Dario Vance Auto \/99 PSA 10,https:\/\/www.ebay.com\/itm\/356000000001,356000000001,1,/);
     assert.ok(csv.some((l) => /J\.J\. Okafor.*Best Offer,asking price; accepted offer not shown/.test(l)));
     assert.match(await mgr.locator('#dates-current').innerText(), /^FanGraphs: 6 lists\. MLB Pipeline: 2 lists \(2025-preseason to \d{4}-\d{2}-\d{2}\)\.$/);
     // Moving the 2025 Updated list's date past the sale puts the sale back on 2025 Report.
@@ -226,13 +228,13 @@ const HISTORY = {
     await mgr.locator('#dates-rows input[aria-label="FanGraphs 2025 Updated counts from"]').dispatchEvent('change');
     await mgr.waitForFunction(() => /changed/.test(document.getElementById('dates-rows').innerText));
     const [dl2] = await Promise.all([mgr.waitForEvent('download'), mgr.click('#sales-download')]);
-    const row2 = fs.readFileSync(await dl2.path(), 'utf8').split('\n')[1];
+    const row2 = fs.readFileSync(await dl2.path(), 'utf8').split('\n').find((l) => l.startsWith('2026-11-20,Dario Vance'));
     assert.match(row2, /,2025r,60,12,1,/, 'Dario Vance on 2025 Report: 60 FV, #12, club #1');
 
-    assert.strictEqual(csv.filter(Boolean).length, 5);
+    assert.strictEqual(csv.filter(Boolean).length, 6);
     // Saving can be switched off in the popup; nothing new is saved then.
     await mgr.goto(`chrome-extension://${id}/popup.html`);
-    assert.strictEqual(await mgr.locator('#sales-count').innerText(), '(4 saved)');
+    assert.strictEqual(await mgr.locator('#sales-count').innerText(), '(5 saved)');
     await mgr.uncheck('#saveSales');
     await sold.evaluate(() => {
       const li = document.createElement('li'); li.className = 's-item';
@@ -241,7 +243,7 @@ const HISTORY = {
     });
     await sold.waitForTimeout(1800);
     const after = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(Object.keys(d.sales).length))));
-    assert.strictEqual(after, 4, 'nothing saved while switched off');
+    assert.strictEqual(after, 5, 'nothing saved while switched off');
     if (process.argv[3]) {
       await mgr.goto(`chrome-extension://${id}/options.html?manual`);
       await mgr.setViewportSize({ width: 820, height: 1400 });
@@ -261,12 +263,12 @@ const HISTORY = {
     await mgr.click('#pool-sync');
     await mgr.waitForFunction(() => /^(Read|Shared sales not loaded)/.test(document.getElementById('pool-status').textContent));
     assert.strictEqual(await mgr.locator('#pool-status').innerText(), 'Read 2 sales from 1 shared file; 1 new to you.');
-    assert.match(await mgr.locator('#pool-current').innerText(), /^4 saved by you, 1 from others\./);
+    assert.match(await mgr.locator('#pool-current').innerText(), /^5 saved by you, 1 from others\./);
     assert.match(await mgr.locator('#sales-rows').innerText(), /J\.J\. Okafor \(STL\)[\s\S]*· shared/);
     // Share my sales: only this browser's own sales, then GitHub's upload page for Sales/.
     const [shareDl, uploadPage] = await Promise.all([mgr.waitForEvent('download'), ctx.waitForEvent('page'), mgr.click('#pool-share')]);
     const shared = fs.readFileSync(await shareDl.path(), 'utf8').trim().split('\n');
-    assert.strictEqual(shared.length, 1 + 4, 'header plus the four sales this browser saved');
+    assert.strictEqual(shared.length, 1 + 5, 'header plus the five sales this browser saved');
     assert.match(shareDl.suggestedFilename(), /^sales-\d{4}-\d{2}-\d{2}-[a-z0-9]+\.csv$/);
     await uploadPage.waitForLoadState();
     assert.strictEqual(uploadPage.url(), 'https://github.com/barter7/PropSpect/upload/main/Sales');

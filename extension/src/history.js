@@ -86,6 +86,33 @@
     return out;
   }
 
+  // Players who were on a FanGraphs list but are on no current list (graduated, released or dropped),
+  // with the ranks of the last list each was on, and his last MLB Pipeline ranks from saved MLB lists.
+  // current: the combined current players (match.js), so namesakes on a current list are left alone.
+  function formerProspects(history, current, mlbSnaps) {
+    if (!history || !history.players) return [];
+    const key = (n) => Match.nameTokens(n).join(' ');
+    const now = new Set((current || []).map((p) => key(p.name)));
+    const latest = currentIndexByTeam(history);
+    const mlbLast = new Map();
+    const snaps = Object.values(mlbSnaps || {}).sort((a, b) => String(a.date || a.label).localeCompare(String(b.date || b.label)));
+    for (const s of snaps) {
+      for (const [name, team, rank, orgRank] of s.players || []) mlbLast.set(key(name), { label: s.label, team, rank, orgRank });
+    }
+    const out = [];
+    for (const p of history.players) {
+      const last = p.pts[p.pts.length - 1];
+      if (last[0] === latest.get(p.team) || now.has(key(p.name))) continue;
+      const m = mlbLast.get(key(p.name));
+      out.push({
+        name: p.name, team: p.team, pos: p.pos,
+        former: { list: snapshotLabel(history.snapshots[last[0]]), fv: last[1] || '', orgRank: last[2], rank: last[3],
+          mlb: m && (!m.team || !p.team || m.team === p.team) ? m : null },
+      });
+    }
+    return out;
+  }
+
   function indexHistory(history) {
     const map = new Map();
     for (const p of (history && history.players) || []) {
@@ -102,7 +129,7 @@
     return list.find((p) => p.team === player.team) || list[0] || null;
   }
 
-  const api = { parseFileName, snapshotLabel, buildHistory, currentIndexByTeam, latestList, indexHistory, lookup };
+  const api = { formerProspects, parseFileName, snapshotLabel, buildHistory, currentIndexByTeam, latestList, indexHistory, lookup };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectHistory = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
