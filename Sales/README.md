@@ -36,3 +36,17 @@ the Prospect Board dashboard as its *Sold prices* file. Don't edit
   is in the file beyond the date you saved each listing.
 - Prices in other currencies (eBay.ca, eBay.co.uk) are kept but left out of
   medians, which are in US dollars.
+
+## Without a GitHub account
+
+A friend without GitHub can still take part:
+
+- **Getting everyone's sales:** "Load shared sales" reads this folder without an account.
+- **Adding theirs:** they press "Download CSV" in PropSpector and send you the file. You upload it here (Add file → Upload files in this folder), and everyone gets it on their next load.
+- **Swapping files only:** you can also skip GitHub altogether. Each of you loads the other's file with "Add someone else's CSV…" in PropSpector.
+
+## Keeping your own sales
+
+Chrome deletes an extension's saved data only when you **remove** it. Updating (copying the new files over the folder and pressing ↻ in `chrome://extensions`) keeps everything.
+
+Still, press "Download CSV" now and then. If your saved sales are ever lost, "Restore my backup…" brings them back, marked as yours.

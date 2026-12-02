@@ -25,7 +25,8 @@
   <main class="main">
     <div class="update" id="update" hidden>
       <span><b>PropSpector <span id="update-version"></span> is available.</b> You have <span id="update-current"></span>.
-        Unzip the download, copy its <code>extension</code> folder's files over your PropSpector folder, then press ↻ on PropSpector in <code>chrome://extensions</code>. Your data stays.</span>
+        Unzip the download, copy its <code>extension</code> folder's files over your PropSpector folder, then press ↻ on PropSpector in <code>chrome://extensions</code>. Your saved sales and rankings stay.
+        Never press Remove: that deletes them. <a href="#" id="update-backup">Download a backup first</a> to be safe.</span>
       <a class="btn primary" id="update-link" target="_blank" rel="noopener">Download</a>
     </div>
     <!-- ================= Overview ================= -->
@@ -149,11 +150,14 @@
       <div class="section-head">
         <h2>Sold prices</h2>
         <p id="sales-current">No sold listings saved yet.</p>
+        <p class="small muted" id="sales-backup"></p>
       </div>
       <div class="card">
         <div class="card-head">
           <div class="row">
             <button class="primary" id="sales-download" disabled>Download CSV</button>
+            <label class="btn" for="sales-restore" title="Load a CSV you downloaded from PropSpector earlier. Your sales come back as yours.">Restore my backup…</label>
+            <input type="file" id="sales-restore" accept=".csv,text/csv" multiple hidden>
             <span class="status" id="sales-status" role="status"></span>
           </div>
           <input type="search" id="sales-q" placeholder="Filter by player, card or club" style="max-width:260px" aria-label="Filter sales">
@@ -184,7 +188,7 @@
       <div class="row">
         <button class="primary" id="pool-sync">Load shared sales</button>
         <button id="pool-share">Share my sales</button>
-        <label class="btn" for="pool-file">Add sales from a CSV…</label>
+        <label class="btn" for="pool-file">Add someone else's CSV…</label>
         <input type="file" id="pool-file" accept=".csv,text/csv" multiple hidden>
       </div>
       <p class="status" id="pool-status" role="status"></p>
@@ -192,6 +196,7 @@
         <ul>
           <li><b>Load shared sales</b> reads every CSV in the repository's <code>Sales/</code> folder and adds the listings you don't already have. It also runs on its own each week.</li>
           <li><b>Share my sales</b> downloads only the sales this browser saved itself, then opens GitHub's upload page for <code>Sales/</code>: drop the file there and commit. You need write access to the repository; without it GitHub offers to send a pull request instead.</li>
+          <li><b>Add someone else's CSV</b> adds a friend's downloaded sales file without GitHub. Their sales count as shared, not yours, so <b>Share my sales</b> leaves them out.</li>
           <li>Listings are matched by eBay item and player, so a sale shared by several people counts once.</li>
           <li>The repository is public, so shared sales can be read by anyone.</li>
         </ul></details>

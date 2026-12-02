@@ -152,6 +152,11 @@ function drawSales() {
   const players = new Set(saved.map((r) => r.player)).size;
   // Listings, not rows: a two-player card is one listing with a row for each player.
   const listings = new Set(saved.map((r) => r.item_id)).size;
+  // A reminder to keep a copy: Chrome deletes saved sales if the extension is ever removed.
+  const savedSince = state.lastExport ? saved.filter((r) => Date.parse(r.saved_at) > state.lastExport).length : saved.length;
+  $('sales-backup').textContent = !saved.length ? '' : state.lastExport
+    ? `Last backup ${new Date(state.lastExport).toLocaleDateString()}` + (savedSince ? `; ${fmt(savedSince)} saved since. Download CSV again to keep them safe.` : '; nothing new since.')
+    : "No backup yet. Download CSV now and then: removing the extension from Chrome deletes saved sales, and Restore my backup brings them back.";
   $('sales-current').textContent = saved.length
     ? `${fmt(listings)} sold listings saved for ${fmt(players)} players` + (listings < saved.length ? ` (${fmt(saved.length - listings)} are two-player cards, listed under each player).` : '.')
     : 'No sold listings saved yet.';
@@ -393,22 +398,31 @@ function syncPool() {
   chrome.runtime.sendMessage({ type: 'prk-pool-sync' }, poolDone);
 }
 $('pool-sync').addEventListener('click', syncPool);
-$('pool-file').addEventListener('change', async (e) => {
+// Reads CSV files into the saved sales. restore: the files are the user's own backups.
+async function addCsvFiles(files, restore) {
   let added = 0, rows = 0;
   const problems = [];
-  for (const f of e.target.files) {
+  for (const f of files) {
     try {
-      const got = ProspectSales.fromCsv(await f.text(), 'import');
+      const got = ProspectSales.fromCsv(await f.text(), 'import', restore);
       rows += got.records.length;
       const { sales } = await chrome.storage.local.get('sales');
-      const merged = ProspectSales.merge(sales, got.records);
+      const merged = ProspectSales.merge(sales, got.records, restore);
       added += merged.added;
       await chrome.storage.local.set({ sales: merged.sales });
     } catch (err) { problems.push(`${f.name}: ${err.message}`); }
   }
-  $('pool-status').textContent = `Read ${fmt(rows)} sales; ${fmt(added)} new.` + (problems.length ? ` ${problems.join('; ')}.` : '');
+  return `Read ${fmt(rows)} sales; ${fmt(added)} new.` + (problems.length ? ` ${problems.join('; ')}.` : '');
+}
+$('pool-file').addEventListener('change', async (e) => {
+  $('pool-status').textContent = await addCsvFiles(e.target.files, false);
   e.target.value = '';
 });
+$('sales-restore').addEventListener('change', async (e) => {
+  $('sales-status').textContent = 'Restored. ' + await addCsvFiles(e.target.files, true);
+  e.target.value = '';
+});
+$('update-backup').addEventListener('click', (e) => { e.preventDefault(); downloadCsv(null); });
 $('pool-share').addEventListener('click', () => {
   chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates', 'historySource'], ({ sales, history, mlbSnaps, listDates, historySource }) => {
     const own = ProspectSales.ownSales(Object.values(sales || {}));

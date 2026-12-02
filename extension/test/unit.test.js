@@ -197,7 +197,7 @@ test('summarizes and exports sales, leaving Best Offer asking prices out of the 
   assert.strictEqual(csv.length, 4);
   assert.strictEqual(csv[1].split(',').slice(0, 9).join(','), '2026-11-22,Dario Vance,PIT,SS,900,$,,Best Offer,asking price; accepted offer not shown');
   assert.ok(csv[3].includes('"Dario Vance, ""Auto"""'));
-  assert.ok(csv.slice(1).every((l) => /,1,[^,]*$/.test(l)), 'each listing has one player here');
+  assert.ok(csv.slice(1).every((l) => /,1,[^,]*,browsed$/.test(l)), 'each listing has one player here');
   assert.strictEqual(Sales.summarize([]), null);
 });
 
@@ -342,4 +342,47 @@ test('former prospects get badges with their last ranks', () => {
   const cur = combine({ players: [{ rank: 12, orgRank: 1, name: 'Dario Vance', team: 'PIT', pos: 'SS' }] }, { players: History.latestList(h) })[0];
   assert.deepStrictEqual(require('../src/match.js').chips(cur).map((c) => [`${c.label} ${c.value}`.trim(), c.tier]),
     [['MLB #12', 2], ['PIT #1', 1], ['FV 50', 2], ['SS', -1]]);
+});
+
+test('a restored backup keeps your own sales as yours; a friend\'s CSV stays shared', () => {
+  const rec = (id, player, origin) => ({ key: `${id}|${player}`, item_id: id, player, price: 10, currency: '$', sold_date: '2026-11-01',
+    title: `2025 Bowman Chrome ${player}`, saved_at: '2026-11-02T00:00:00Z', origin });
+  const csv = Sales.toCsv([rec('356000000101', 'Ann Lee'), rec('356000000102', 'Bo Diaz', 'pool')]);
+  const back = Sales.fromCsv(csv, 'import', true).records;
+  assert.deepStrictEqual(Object.fromEntries(back.map((r) => [r.player, r.origin])), { 'Ann Lee': 'browsed', 'Bo Diaz': 'pool' });
+  // An older backup without the origin column: every row is your own.
+  const old = csv.split('\n').map((l) => l.replace(/,(browsed|pool|origin)$/, '')).join('\n');
+  assert.ok(Sales.fromCsv(old, 'import', true).records.every((r) => r.origin === 'browsed'));
+  // A friend's file: shared, not yours.
+  assert.ok(Sales.fromCsv(csv, 'import').records.every((r) => r.origin === 'import'));
+  // Restoring over a copy that came back from the pool marks it yours again.
+  const m = Sales.merge({ '356000000101|Ann Lee': rec('356000000101', 'Ann Lee', 'pool') }, back, true);
+  assert.strictEqual(m.sales['356000000101|Ann Lee'].origin, 'browsed');
+  assert.strictEqual(m.added, 1);
+});
+
+test('peak and lowest ranks across lists, and the green scale', () => {
+  const file = (name, rows) => ({ name, text: 'Name,Org,Pos,Top 100,Org Rk,FV,Sign Yr,playerId\n' + rows.join('\n') });
+  const h = History.buildHistory([
+    file('2024r.csv', ['Dario Vance,PIT,SS,,5,45+,2022,sa2']),
+    file('2025r.csv', ['Dario Vance,PIT,SS,90,3,50,2022,sa2']),
+    file('2025u.csv', ['Dario Vance,PIT,SS,20,1,55,2022,sa2']),
+  ], parseList);
+  const mlb = History.indexMlbSnaps({ a: { label: '2025-preseason', date: '2025-01-20', players: [['Dario Vance', 'PIT', 48, 2]] },
+    b: { label: '2025-08-01', date: '2025-08-01', players: [['Dario Vance', 'PIT', 9, 1]] } });
+  const r = History.careerRange(h, History.lookup(History.indexHistory(h), { name: 'Dario Vance', team: 'PIT' }), mlb.get('dario vance'), 'PIT');
+  assert.strictEqual(r.lists, 5);
+  assert.deepStrictEqual([r.mlb.best, r.mlb.worst, r.mlb.worstAt], [9, 48, 'MLB 2025 preseason']);
+  assert.deepStrictEqual([r.club.best, r.club.worst, r.club.worstAt], [1, 5, 'FanGraphs 2024 Report']);
+  assert.deepStrictEqual([r.fv.best, r.fv.worst], ['55', '45+']);
+  // One list is not a range.
+  assert.strictEqual(History.careerRange(h, null, [mlb.get('dario vance')[0]], 'PIT'), null);
+  // #1 is the deepest green; lower ranks get lighter; unranked is grey.
+  const M = require('../src/match.js');
+  const light = (c) => Number(/(\d+)%\)$/.exec(c.bg)[1]);
+  const mlbCol = (v) => M.chipColor({ kind: 'mlb', value: v });
+  assert.ok(light(mlbCol('#1')) < light(mlbCol('#25')) && light(mlbCol('#25')) < light(mlbCol('#90')));
+  assert.strictEqual(mlbCol('#1').ink, '#ffffff');
+  assert.strictEqual(mlbCol('NR').bg, '#e5e7eb');
+  assert.ok(light(M.chipColor({ kind: 'fv', value: '60' })) < light(M.chipColor({ kind: 'fv', value: '45+' })));
 });

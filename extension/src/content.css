@@ -1,8 +1,20 @@
-.prk-badge {
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px;
-  margin: 0 8px 3px 0; vertical-align: middle; cursor: default; white-space: nowrap;
-  font: 700 13.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0.01em; text-decoration: none;
+.prk-panel {
+  display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; max-width: 640px;
+  margin: 8px 0 6px; padding: 10px 12px; border-radius: 12px; text-align: left;
+  background: #f6f8f5; border: 1.5px solid #cfd8d0; box-shadow: 0 1px 3px rgba(23, 32, 27, 0.10);
+  font: 700 13.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: #17201b; letter-spacing: 0.01em;
 }
+.prk-brand { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5d6862; }
+.prk-badge {
+  display: flex; flex-direction: column; gap: 5px; cursor: default; white-space: nowrap; text-decoration: none;
+}
+.prk-badge + .prk-badge { padding-top: 8px; border-top: 1px solid #dfe5de; }
+.prk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.prk-name { font-size: 14px; font-weight: 800; margin-right: 4px; color: #17201b; }
+.prk-range-word { width: 34px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5d6862; }
+.prk-chip.prk-mini { padding: 3px 7px; border-radius: 6px; box-shadow: none; }
+.prk-chip.prk-mini b { font-size: 12px; }
+.prk-chip.prk-mini .prk-chip-label { font-size: 10px; }
 .prk-chip {
   display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 9px; border-radius: 7px;
   color: #ffffff; background: #64748b; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);

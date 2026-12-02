@@ -57,7 +57,7 @@ const HISTORY = {
 
 (async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'prk-'));
-  const ctx = await chromium.launchPersistentContext(profile, {
+  let ctx = await chromium.launchPersistentContext(profile, {
     channel: 'chromium',
     headless: true,
     viewport: { width: 820, height: 560 },
@@ -147,6 +147,10 @@ const HISTORY = {
       'LAD RHP · MLB #77 · FG 50 #30', 'PIT SS · MLB #1 · FG 60 #2', 'PIT C · MLB org 5', 'SEA CF · FG 40+ org 9',
     ]);
     const tip = await page.locator('.prk-badge').first().getAttribute('title');
+    // Each listing gets one panel, below its title rather than inside it.
+    assert.strictEqual(await page.locator('.s-item__title .prk-panel, .s-card__title .prk-panel, h1 .prk-panel').count(), 0);
+    assert.ok(await page.locator('.prk-panel').count() >= 1);
+    assert.strictEqual(await page.locator('.prk-panel').first().locator('.prk-name').first().innerText(), 'Dario Vance');
     // Hovering a badge opens a card with both sources' ranks.
     await page.locator('.prk-badge').first().hover();
     assert.match(await page.locator('.prk-card').innerText(),
@@ -172,6 +176,10 @@ const HISTORY = {
     assert.match(await mgr.locator('#fg-current').innerText(), /^3 players .* from the history files, through 2025 Updated,/);
     await page.bringToFront();
     await page.waitForFunction(() => document.querySelector('.prk-badge').dataset.summary === 'PIT SS · MLB #1 · FG 60 #2');
+    // On several lists: peak and lowest MLB, club and FV under the buttons.
+    await page.waitForFunction(() => !!document.querySelector('.prk-badge .prk-range-best'));
+    assert.match(await page.locator('.prk-badge').first().locator('.prk-range-best').innerText(), /^PEAK\s+MLB\s+#\d+\s+PIT\s+#1\s+FV\s+60/i);
+    assert.match(await page.locator('.prk-badge').first().locator('.prk-range-worst').innerText(), /^LOW\s+MLB\s+#\d+\s+PIT\s+#\d+\s+FV\s+4/i);
     await page.locator('.prk-badge').first().hover();
     await page.waitForSelector('.prk-card svg');
     assert.strictEqual(await page.locator('.prk-card .prk-readout').innerText(), '2025 Updated: 60 FV · club #1 · Top 100 #2');
@@ -217,7 +225,7 @@ const HISTORY = {
     await mgr.bringToFront();
     const [dl] = await Promise.all([mgr.waitForEvent('download'), mgr.click('#sales-download')]);
     const csv = fs.readFileSync(await dl.path(), 'utf8').split('\n');
-    assert.strictEqual(csv[0], 'sold_date,player,team,pos,price,currency,shipping,format,note,bids,year,product,first_bowman,auto,variant,numbered_to,serial,graded,grader,grade,auto_grade,noise,fg_list_at_sale,fg_fv_at_sale,fg_rank_at_sale,fg_org_rank_at_sale,mlb_list_at_sale,mlb_rank_at_sale,mlb_org_rank_at_sale,fg_fv_when_saved,fg_rank_when_saved,fg_org_rank_when_saved,mlb_rank_when_saved,mlb_org_rank_when_saved,title,url,item_id,players_in_listing,saved_at');
+    assert.strictEqual(csv[0], 'sold_date,player,team,pos,price,currency,shipping,format,note,bids,year,product,first_bowman,auto,variant,numbered_to,serial,graded,grader,grade,auto_grade,noise,fg_list_at_sale,fg_fv_at_sale,fg_rank_at_sale,fg_org_rank_at_sale,mlb_list_at_sale,mlb_rank_at_sale,mlb_org_rank_at_sale,fg_fv_when_saved,fg_rank_when_saved,fg_org_rank_when_saved,mlb_rank_when_saved,mlb_org_rank_when_saved,title,url,item_id,players_in_listing,saved_at,origin');
     // Ranks on the sale date: FanGraphs 2025 Updated (counts from Aug 1, 2025); MLB from the list synced in this test,
     // read after the sale (the 2025 preseason list is too old to stand for a November 2026 sale).
     assert.match(csv.find((l) => l.startsWith('2026-11-20,Dario Vance')), /^2026-11-20,Dario Vance,PIT,SS,1234.56,\$,4.99,Auction,,12,2025,Bowman Chrome,yes,yes,Numbered,99,,yes,PSA,10,,,2025u,60,2,1,(\d{4}-\d{2}-\d{2} \(read after the sale\),1,1|,,),60,2,1,1,1,2025 Bowman Chrome 1st Dario Vance Auto \/99 PSA 10,https:\/\/www.ebay.com\/itm\/356000000001,356000000001,1,/);
@@ -280,6 +288,19 @@ const HISTORY = {
     await mgr.waitForFunction(() => /^Read 2 sales; 0 new\./.test(document.getElementById('pool-status').textContent));
     fs.rmSync(tmp2, { recursive: true, force: true });
 
+    // Backups: download everything, lose it, restore it; your own sales come back as yours.
+    const [backupDl] = await Promise.all([mgr.waitForEvent('download'), mgr.click('#sales-download')]);
+    const backup = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prk-bak-')), 'backup.csv');
+    fs.copyFileSync(await backupDl.path(), backup);
+    assert.match(fs.readFileSync(backup, 'utf8').split('\n')[0], /,saved_at,origin$/);
+    await mgr.evaluate(() => chrome.storage.local.remove('sales'));
+    await mgr.goto(`chrome-extension://${id}/options.html?manual`);
+    await mgr.setInputFiles('#sales-restore', backup);
+    await mgr.waitForFunction(() => /^Restored\. Read 6 sales; 6 new\./.test(document.getElementById('sales-status').textContent));
+    await mgr.waitForFunction(() => /^5 saved by you, 1 from others\./.test(document.getElementById('pool-current').textContent));
+    const before = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(Object.keys(d.sales).length))));
+    assert.strictEqual(before, 6);
+
     if (process.env.PRK_SHOTS) {
       const dir = process.env.PRK_SHOTS;
       await mgr.setViewportSize({ width: 1280, height: 900 });
@@ -295,6 +316,24 @@ const HISTORY = {
       await mgr.waitForTimeout(300);
       await mgr.screenshot({ path: path.join(dir, 'popup.png'), fullPage: true });
     }
+    // An update: the same profile opens a newer copy of the extension from another folder.
+    // The fixed key keeps the extension's ID, so its saved sales are still there.
+    await ctx.close();
+    const newer = fs.mkdtempSync(path.join(os.tmpdir(), 'prk-new-'));
+    fs.cpSync(EXT, newer, { recursive: true, filter: (f) => !/[\\/](test|node_modules)([\\/]|$)/.test(f.slice(EXT.length)) });
+    const man = JSON.parse(fs.readFileSync(path.join(newer, 'manifest.json'), 'utf8'));
+    man.version = '99.0.0';
+    fs.writeFileSync(path.join(newer, 'manifest.json'), JSON.stringify(man));
+    ctx = await chromium.launchPersistentContext(profile, {
+      channel: 'chromium', headless: true,
+      args: [`--disable-extensions-except=${newer}`, `--load-extension=${newer}`],
+    });
+    const up = await ctx.newPage();
+    await up.goto(`chrome-extension://${id}/options.html?manual`);
+    const kept = await up.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok([chrome.runtime.getManifest().version, Object.keys(d.sales || {}).length]))));
+    assert.deepStrictEqual(kept, ['99.0.0', 6], 'the updated copy has the same ID and every saved sale');
+    fs.rmSync(newer, { recursive: true, force: true });
+
     console.log('e2e passed:', badges.join(' | '));
   } finally {
     await ctx.close();

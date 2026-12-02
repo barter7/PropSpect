@@ -129,7 +129,47 @@
     return list.find((p) => p.team === player.team) || list[0] || null;
   }
 
-  const api = { formerProspects, parseFileName, snapshotLabel, buildHistory, currentIndexByTeam, latestList, indexHistory, lookup };
+  // Saved MLB Pipeline lists by player name: [{ label, date, team, rank, orgRank }], oldest first.
+  function indexMlbSnaps(mlbSnaps) {
+    const map = new Map();
+    const snaps = Object.values(mlbSnaps || {}).sort((a, b) => String(a.date || a.label).localeCompare(String(b.date || b.label)));
+    for (const s of snaps) {
+      for (const [name, team, rank, orgRank] of s.players || []) {
+        const key = Match.nameTokens(name).join(' ');
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push({ label: s.label, date: s.date, team, rank, orgRank });
+      }
+    }
+    return map;
+  }
+
+  // A player's peak and lowest MLB Top 100 rank, club rank and FV across every saved list
+  // (MLB Pipeline and FanGraphs), or null when he has been on fewer than two lists.
+  // Each is { best, worst, bestAt, worstAt } with the list names, or null with no such ranks.
+  function careerRange(history, hist, mlbList, team) {
+    const mlb = (mlbList || []).filter((m) => !team || !m.team || m.team === team);
+    const fg = hist ? hist.pts : [];
+    if (mlb.length + fg.length < 2) return null;
+    const fgName = (i) => 'FanGraphs ' + snapshotLabel(history.snapshots[i]);
+    const mlbName = (m) => 'MLB ' + Match.mlbListName(m.label);
+    const range = (items, better) => {
+      const got = items.filter((x) => x.v != null && x.v !== '');
+      if (!got.length) return null;
+      let best = got[0], worst = got[0];
+      for (const x of got) { if (better(x.v, best.v)) best = x; if (better(worst.v, x.v)) worst = x; }
+      return { best: best.v, worst: worst.v, bestAt: best.at, worstAt: worst.at, lists: got.length };
+    };
+    const lower = (a, b) => a < b;
+    const fvNum = (v) => parseFloat(v) + (/\+/.test(v) ? 0.5 : 0);
+    return {
+      lists: mlb.length + fg.length,
+      mlb: range(mlb.map((m) => ({ v: m.rank, at: mlbName(m) })), lower),
+      club: range([...mlb.map((m) => ({ v: m.orgRank, at: mlbName(m) })), ...fg.map((x) => ({ v: x[2], at: fgName(x[0]) }))], lower),
+      fv: range(fg.map((x) => ({ v: x[1] || null, at: fgName(x[0]) })), (a, b) => fvNum(a) > fvNum(b)),
+    };
+  }
+
+  const api = { indexMlbSnaps, careerRange, formerProspects, parseFileName, snapshotLabel, buildHistory, currentIndexByTeam, latestList, indexHistory, lookup };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectHistory = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -9,6 +9,9 @@
     '[data-testid="item-title"]',
   ].join(',');
   const BADGE = 'prk-badge';
+  const PANEL = 'prk-panel';
+  const panels = new WeakMap(); // title element -> its panel
+  let mlbIndex = new Map();
 
   let index = new Map();
   let list = null; // combined players, or null when no rankings are saved
@@ -35,7 +38,7 @@
     const walk = (node) => {
       for (const child of node.childNodes) {
         if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue;
-        else if (child.nodeType === Node.ELEMENT_NODE && !child.classList.contains(BADGE)) walk(child);
+        else if (child.nodeType === Node.ELEMENT_NODE && !child.classList.contains(BADGE) && !child.classList.contains(PANEL)) walk(child);
       }
     };
     walk(el);
@@ -47,10 +50,23 @@
     badge.className = BADGE;
     badge.dataset.summary = ProspectMatch.badgeText(p);
     badge.setAttribute('aria-label', `${p.name}: ${badge.dataset.summary}`);
+    const name = document.createElement('span');
+    name.className = 'prk-name';
+    name.textContent = p.name;
+    const row = document.createElement('span');
+    row.className = 'prk-row';
+    row.appendChild(name);
+    badge.appendChild(row);
+    const paint = (chip, c) => {
+      const col = ProspectMatch.chipColor(c);
+      chip.style.setProperty('background', col.bg, 'important');
+      chip.style.setProperty('color', col.ink, 'important');
+    };
     for (const c of ProspectMatch.chips(p)) {
       const chip = document.createElement('span');
       chip.className = `prk-chip prk-${c.kind} prk-tier${c.tier}`;
       chip.title = c.title;
+      paint(chip, c);
       if (c.label) {
         const l = document.createElement('span');
         l.className = 'prk-chip-label';
@@ -60,7 +76,37 @@
       const v = document.createElement('b');
       v.textContent = c.value;
       chip.appendChild(v);
-      badge.appendChild(chip);
+      row.appendChild(chip);
+    }
+    // Peak and lowest ranks, for a player on more than one list.
+    const r = ProspectHistory.careerRange(history, ProspectHistory.lookup(historyIndex, p),
+      mlbIndex.get(ProspectMatch.nameTokens(p.name).join(' ')), p.team);
+    if (r) {
+      for (const [word, end] of [['Peak', 'best'], ['Low', 'worst']]) {
+        const line = document.createElement('span');
+        line.className = `prk-row prk-range prk-range-${end}`;
+        const w = document.createElement('span');
+        w.className = 'prk-range-word';
+        w.textContent = word;
+        line.appendChild(w);
+        for (const [kind, label] of [['mlb', 'MLB'], ['club', p.team || 'Club'], ['fv', 'FV']]) {
+          const x = r[kind];
+          const chip = document.createElement('span');
+          chip.className = `prk-chip prk-mini prk-${kind}`;
+          const value = !x ? '—' : kind === 'fv' ? x[end] : '#' + x[end];
+          chip.title = !x ? `No ${label} rank on the saved lists` : `${word === 'Peak' ? 'Best' : 'Lowest'} on ${x.lists} list${x.lists === 1 ? '' : 's'}: ${x[end + 'At']}`;
+          paint(chip, { kind, value: x ? x[end] : '' });
+          const l = document.createElement('span');
+          l.className = 'prk-chip-label';
+          l.textContent = label;
+          const v = document.createElement('b');
+          v.textContent = value;
+          chip.append(l, document.createTextNode(' '), v);
+          line.appendChild(chip);
+        }
+        badge.appendChild(line);
+      }
+      badge.dataset.lists = r.lists;
     }
     badge.addEventListener('mouseenter', () => showCard(badge, p));
     badge.addEventListener('mouseleave', hideCardSoon);
@@ -288,17 +334,40 @@
       const text = titleText(el);
       const stamp = enabled ? text : '';
       if (el.dataset.prkText === stamp) continue;
-      el.querySelectorAll(`:scope > .${BADGE}`).forEach((b) => b.remove());
+      if (panels.has(el)) { panels.get(el).remove(); panels.delete(el); }
       el.dataset.prkText = stamp;
       if (!enabled || !list) continue;
       const players = ProspectMatch.findPlayers(text, index);
       queueSales(el, text, players);
-      for (const p of [...players].reverse()) el.prepend(makeBadge(p));
+      if (!players.length) continue;
+      // One panel holds every player the title names, under the title and its subtitle lines.
+      const panel = document.createElement('div');
+      panel.className = PANEL;
+      const brand = document.createElement('span');
+      brand.className = 'prk-brand';
+      brand.textContent = 'PropSpector';
+      panel.appendChild(brand);
+      for (const p of players) panel.appendChild(makeBadge(p));
+      panelAnchor(el).after(panel);
+      panels.set(el, panel);
     }
   }
 
+  // Where a listing's panel goes: after the item page's title block, or after a result's subtitle lines.
+  function panelAnchor(el) {
+    const head = el.closest('.x-item-title');
+    if (head) return head;
+    const found = listingRoot(el);
+    if (found) {
+      const subs = [...found.root.querySelectorAll('.s-item__subtitle, .s-card__subtitle')]
+        .filter((s) => !s.closest(`.${PANEL}`) && !(el.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_PRECEDING));
+      if (subs.length) return subs[subs.length - 1];
+    }
+    return el;
+  }
+
   function reset() {
-    document.querySelectorAll(`.${BADGE}`).forEach((b) => b.remove());
+    document.querySelectorAll(`.${PANEL}`).forEach((b) => b.remove());
     document.querySelectorAll('[data-prk-text]').forEach((el) => delete el.dataset.prkText);
     scan();
   }
@@ -309,6 +378,7 @@
       indexSales(data.sales);
       history = data.history || null;
       historyIndex = ProspectHistory.indexHistory(history);
+      mlbIndex = ProspectHistory.indexMlbSnaps(data.mlbSnaps);
       const current = ProspectMatch.combine(data.mlb, data.fg);
       // Former prospects (graduated or off the lists) get badges too, with their last ranks.
       const players = current.length ? current.concat(ProspectHistory.formerProspects(history, current, data.mlbSnaps)) : current;

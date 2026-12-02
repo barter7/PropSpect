@@ -93,6 +93,21 @@
   const rankTier = (r) => (r == null ? 0 : r <= 10 ? 1 : r <= 50 ? 2 : r <= 100 ? 3 : 4);
   const clubTier = (r) => (r == null ? 0 : r <= 3 ? 1 : r <= 10 ? 2 : r <= 20 ? 3 : 4);
   const fvTier = (fv) => { const v = parseInt(fv, 10); return !v ? 0 : v >= 60 ? 1 : v >= 50 ? 2 : v >= 45 ? 3 : 4; };
+  // How good a rank or grade is, from 1 (MLB #1, club #1, 70 FV) to 0 (the bottom of its list), or null when unranked.
+  function score(kind, v) {
+    if (v == null || v === '') return null;
+    if (kind === 'fv') { const n = parseFloat(v) + (/\+/.test(v) ? 0.5 : 0); return isNaN(n) ? null : Math.max(0, Math.min(1, (n - 35) / 35)); }
+    const n = Number(v);
+    if (!n) return null;
+    return Math.max(0, 1 - (n - 1) / (kind === 'club' ? 29 : 99));
+  }
+  // The button colour for a score: deep green at the top, fading to a pale grey-green at the bottom.
+  function heat(s) {
+    if (s == null) return { bg: '#e5e7eb', ink: '#4b5563' };
+    const t = 1 - s;
+    const l = Math.round(22 + t * 62), sat = Math.round(70 - t * 45), hue = Math.round(152 - t * 52);
+    return { bg: `hsl(${hue}, ${sat}%, ${l}%)`, ink: l < 46 ? '#ffffff' : '#1d2a22' };
+  }
   const mlbListName = (label) => (/^(\d{4})-preseason$/.test(label) ? `${label.slice(0, 4)} preseason` : label);
   function chips(p) {
     if (p.former) {
@@ -124,6 +139,12 @@
     ];
     if (p.pos) out.push({ kind: 'pos', label: '', value: p.pos, tier: -1, title: 'Position' });
     return out;
+  }
+  // The colour of each button (see heat).
+  function chipColor(c) {
+    if (c.kind === 'former') return { bg: '#3b3f5c', ink: '#ffffff' };
+    if (c.kind === 'pos') return { bg: '#ffffff', ink: '#17201b' };
+    return heat(score(c.kind, String(c.value).replace(/^#/, '').replace(/^(NR|—)$/, '')));
   }
 
   // "NYM 3B/SS · MLB #68 · FG 50 #44"; a club-only rank reads "MLB org 3" / "FG 45+ org 2".
@@ -199,7 +220,7 @@
     return found;
   }
 
-  const api = { chips, rankTier, clubTier, fvTier, tokenize, nameTokens, normTeam, combine, sortKey, tier, badgeText, describe, buildIndex, findPlayers };
+  const api = { chips, chipColor, score, heat, mlbListName, rankTier, clubTier, fvTier, tokenize, nameTokens, normTeam, combine, sortKey, tier, badgeText, describe, buildIndex, findPlayers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectMatch = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
