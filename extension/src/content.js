@@ -377,9 +377,7 @@
         pageSaved.set(r.key, r);
         // Keep when it was first saved; take the newer reading of everything else, except that
         // 130point's accepted Best Offer price beats eBay's asking price for the same item.
-        const keep = old && old.format === 'Best Offer (accepted price)' && r.format === 'Best Offer'
-          ? { price: old.price, currency: old.currency, format: old.format, note: old.note } : {};
-        all[r.key] = old ? Object.assign({}, old, r, { saved_at: old.saved_at }, keep) : r;
+        all[r.key] = ProspectSales.better(old, r);
       }
       chrome.storage.local.set({ sales: all }, () => {
         if (chrome.runtime.lastError) setToast('PropSpector: could not save sold listings (' + chrome.runtime.lastError.message + ').', 'none');

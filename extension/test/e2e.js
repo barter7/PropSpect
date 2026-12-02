@@ -297,15 +297,17 @@ const HISTORY = {
     const p130 = await ctx.newPage();
     await p130.goto('https://130point.com/sales/');
     await p130.waitForFunction(() => /✓ saved/.test((document.querySelector('.prk-toast-msg') || {}).textContent || ''));
-    assert.strictEqual(await p130.locator('.prk-toast-msg').innerText(), 'PropSpector: ✓ saved 2 sold listings from this page (2 new). Safe to move on.');
-    assert.deepStrictEqual(await p130.$$eval('.prk-panel .prk-name', (els) => els.map((e) => e.textContent)), ['Dario Vance', 'J.J. Okafor']);
-    assert.strictEqual(await p130.locator('.result > .prk-panel:last-child').count(), 2, 'each panel sits at the bottom of its card');
+    assert.strictEqual(await p130.locator('.prk-toast-msg').innerText(), 'PropSpector: ✓ saved 3 sold listings from this page (2 new). Safe to move on.');
+    assert.deepStrictEqual(await p130.$$eval('.prk-panel .prk-name', (els) => els.map((e) => e.textContent)), ['Dario Vance', 'J.J. Okafor', 'J.J. Okafor']);
+    assert.strictEqual(await p130.locator('.result > .prk-panel:last-child').count(), 3, 'each panel sits at the bottom of its card');
     if (process.env.PRK_SHOTS) await p130.screenshot({ path: path.join(process.env.PRK_SHOTS, '130point.png') });
     const s130 = await mgr.evaluate(() => new Promise((ok) => chrome.storage.local.get('sales', (d) => ok(Object.values(d.sales).filter((r) => r.page === '130point')))));
-    s130.sort((a, b) => a.player.localeCompare(b.player));
+    s130.sort((a, b) => a.player.localeCompare(b.player) || a.item_id.localeCompare(b.item_id));
     assert.deepStrictEqual(s130.map((r) => [r.player, r.item_id.replace(/^130p-.*/, '130p-*'), r.price, r.format, r.bids, r.sold_date, r.url]), [
       ['Dario Vance', '356000000901', 212.5, 'Auction', 24, '2026-07-29', 'https://www.ebay.com/itm/356000000901'],
       ['J.J. Okafor', '130p-*', 500, 'Best Offer (accepted price)', null, '2026-07-28', 'https://goldin.co/item/2025-bowman-jj-okafor-gold'],
+      // Saved from eBay's Sold results earlier at the $45 asking price; 130point's accepted $38 replaces it.
+      ['J.J. Okafor', '356000000003', 38, 'Best Offer (accepted price)', null, '2026-10-30', 'https://www.ebay.com/itm/356000000003'],
     ]);
     await p130.close();
 

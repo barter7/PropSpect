@@ -56,6 +56,24 @@
     };
   }
 
+  const ACCEPTED = 'Best Offer (accepted price)';
+
+  // Two readings of the same listing and player: what to keep. The newer reading wins, except on price:
+  // eBay shows only the asking price of a Best Offer sale, while 130point shows what was actually paid,
+  // so the accepted price wins over the asking price whichever was seen first.
+  function better(old, next) {
+    if (!old) return next;
+    const out = Object.assign({}, old, next, { saved_at: old.saved_at || next.saved_at, origin: old.origin || next.origin });
+    const asking = (r) => r.format === 'Best Offer';
+    const paid = (r) => r.format === ACCEPTED || (r.page === '130point' && r.price != null);
+    const won = paid(old) && asking(next) ? old : paid(next) && (asking(old) || old.format === ACCEPTED) ? next : null;
+    if (won) {
+      Object.assign(out, { price: won.price, currency: won.currency, shipping: won.shipping != null ? won.shipping : out.shipping });
+      if (asking(old) || asking(next) || won.format === ACCEPTED) Object.assign(out, { format: ACCEPTED, note: 'accepted offer price, from 130point' });
+    }
+    return out;
+  }
+
   // The text of one 130point.com result card: title, "$212.50 USD", "Auction · Bids: 24", "29 Jul 26 21:54:00".
   // 130point shows the accepted amount of a Best Offer sale, so those are priced too.
   const CODES = { USD: '$', CAD: 'C$', AUD: 'AU$', GBP: '£', EUR: '€' };
@@ -74,7 +92,7 @@
     const currency = code ? CODES[code] : p[1] ? ({ US: '$', C: 'C$', CA: 'C$', AU: 'AU$' })[p[1]] : p[2];
     const bids = /\bbids?\s*:?\s*(\d+)\b/i.exec(t) || /\b(\d+)\s+bids?\b/i.exec(t);
     const ship = /\+\s?\$?\s?([\d,]+(?:\.\d{2})?)\s*(?:shipping|ship|s&h|delivery)/i.exec(t);
-    const format = /best offer/i.test(t) ? 'Best Offer (accepted price)' : /\bauction\b/i.test(t) || bids ? 'Auction'
+    const format = /best offer/i.test(t) ? ACCEPTED : /\bauction\b/i.test(t) || bids ? 'Auction'
       : /fixed price|buy it now|\bBIN\b/i.test(t) ? 'Buy It Now' : '';
     return { soldDate, price: amount, currency, shipping: ship ? Number(ship[1].replace(/,/g, '')) : null, bids: bids ? +bids[1] : null, format };
   }
@@ -115,7 +133,8 @@
       shipping: sale.shipping,
       format: sale.format,
       // eBay hides the accepted amount on a Best Offer sale and shows the asking price.
-      note: sale.format === 'Best Offer' ? 'asking price; accepted offer not shown' : '',
+      note: sale.format === 'Best Offer' ? 'asking price; accepted offer not shown'
+        : sale.format === ACCEPTED ? 'accepted offer price, from 130point' : '',
       bids: sale.bids,
       player: player.name,
       team: player.team || '',
@@ -253,6 +272,9 @@
     let added = 0;
     for (const r of incoming) {
       if (out[r.key]) {
+        // A shared or imported 130point reading replaces an asking price with the accepted one.
+        const b = better(out[r.key], r);
+        if (b.price !== out[r.key].price && b.format === ACCEPTED) out[r.key] = Object.assign({}, out[r.key], { price: b.price, currency: b.currency, format: b.format, note: b.note });
         if (restore && r.origin === 'browsed' && out[r.key].origin && out[r.key].origin !== 'browsed') out[r.key] = Object.assign({}, out[r.key], { origin: 'browsed' });
         continue;
       }
@@ -265,7 +287,7 @@
   // The sales this browser saved itself (not ones loaded from others), for sharing.
   const ownSales = (records) => records.filter((r) => !r.origin || r.origin === 'browsed');
 
-  const api = { parse130, parseDate, parsePrice, parseCard, parseItemPage, itemId, record, toCsv, summarize, withCard, COLUMNS, AT_SALE_COLUMNS,
+  const api = { better, ACCEPTED, parse130, parseDate, parsePrice, parseCard, parseItemPage, itemId, record, toCsv, summarize, withCard, COLUMNS, AT_SALE_COLUMNS,
     isUsd, readCsv, fromCsv, merge, ownSales };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ProspectSales = api;

@@ -400,3 +400,26 @@ test('130point result cards', () => {
   // Its key survives a CSV round trip.
   assert.strictEqual(Sales.fromCsv(Sales.toCsv([r]), 'import').records[0].key, '130p-abc123|Carson Benge');
 });
+
+test('the accepted offer price from 130point replaces eBay\'s asking price', () => {
+  const ebay = { key: '356000000901|Dario Vance', item_id: '356000000901', player: 'Dario Vance', price: 300, currency: '$', format: 'Best Offer',
+    note: 'asking price; accepted offer not shown', page: 'search', saved_at: '2026-07-30T00:00:00Z', origin: 'browsed' };
+  const p130 = Object.assign({}, ebay, { price: 240, format: Sales.ACCEPTED, note: 'accepted offer price, from 130point', page: '130point', saved_at: '2026-08-02T00:00:00Z' });
+  // eBay first, then 130point.
+  const a = Sales.better(ebay, p130);
+  assert.deepStrictEqual([a.price, a.format, a.saved_at], [240, Sales.ACCEPTED, '2026-07-30T00:00:00Z']);
+  // 130point first, then eBay again: the accepted price stays.
+  const b = Sales.better(p130, Object.assign({}, ebay, { saved_at: '2026-08-05T00:00:00Z' }));
+  assert.deepStrictEqual([b.price, b.format, b.note], [240, Sales.ACCEPTED, 'accepted offer price, from 130point']);
+  // 130point's card didn't say Best Offer, but eBay did: still the price actually paid.
+  const c = Sales.better(ebay, Object.assign({}, p130, { format: '' }));
+  assert.deepStrictEqual([c.price, c.format], [240, Sales.ACCEPTED]);
+  // An ordinary auction read twice: the newer reading, nothing special.
+  const auc = Object.assign({}, ebay, { format: 'Auction', price: 100, note: '' });
+  assert.strictEqual(Sales.better(auc, Object.assign({}, auc, { price: 101 })).price, 101);
+  // Shared files do the same: the pool's 130point price replaces a saved asking price.
+  const m = Sales.merge({ [ebay.key]: ebay }, [Object.assign({}, p130, { page: 'import', origin: 'pool' })]);
+  assert.deepStrictEqual([m.sales[ebay.key].price, m.sales[ebay.key].format, m.sales[ebay.key].origin, m.added], [240, Sales.ACCEPTED, 'browsed', 0]);
+  // ...and the medians now count it.
+  assert.strictEqual(Sales.summarize([m.sales[ebay.key]]).median, 240);
+});
