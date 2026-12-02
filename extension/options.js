@@ -30,7 +30,7 @@ function cells(tr, values, classes = []) {
 }
 
 // ---------- drawing ----------
-const KEYS = ['mlb', 'fg', 'history', 'sales', 'mlbSnaps', 'listDates', 'enabled', 'saveSales', 'historySource', 'lastExport', 'pool'];
+const KEYS = ['mlb', 'fg', 'history', 'sales', 'mlbSnaps', 'listDates', 'enabled', 'saveSales', 'historySource', 'lastExport', 'pool', 'update'];
 function load() {
   chrome.storage.local.get(KEYS, (data) => {
     state = data;
@@ -42,7 +42,19 @@ function load() {
   });
 }
 
+function drawUpdate() {
+  const u = state.update;
+  const current = chrome.runtime.getManifest().version;
+  $('update').hidden = !(u && u.available && u.latest !== current);
+  if (u) {
+    $('update-version').textContent = u.latest;
+    $('update-current').textContent = current;
+    $('update-link').href = u.download;
+  }
+}
+
 function drawOverview() {
+  drawUpdate();
   const { mlb, fg, history, sales } = state;
   const saved = Object.values(sales || {});
   // MLB
@@ -434,6 +446,7 @@ function autoLoad() {
     if (!history) syncHistory();
     if (!pool) syncPool();
   });
+  chrome.runtime.sendMessage({ type: 'prk-update-check' }, () => void chrome.runtime.lastError);
 }
 load();
 autoLoad();

@@ -124,6 +124,24 @@ function syncOnce() {
   return running;
 }
 
+// ---- Updates: the version in the repository's extension/manifest.json, checked at most daily. ----
+const newer = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+async function checkUpdate() {
+  const { REPO, REF } = await historySource();
+  const res = await fetch(`https://raw.githubusercontent.com/${REPO}/${REF}/extension/manifest.json`, { credentials: 'omit', cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const latest = (await res.json()).version;
+  const current = chrome.runtime.getManifest().version;
+  const update = { at: Date.now(), latest, current, available: newer(latest, current),
+    download: `https://github.com/${REPO}/archive/refs/heads/${encodeURIComponent(REF)}.zip` };
+  await chrome.storage.local.set({ update });
+  return update;
+}
+
 // ---- Shared sales: everyone's CSVs in the repository's Sales/ folder, merged into this browser's sales. ----
 let pooling = null;
 async function syncPool() {
@@ -163,6 +181,10 @@ function syncPoolOnce() {
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (!msg) return;
+  if (msg.type === 'prk-update-check') {
+    checkUpdate().then((r) => respond({ ok: true, ...r }), (err) => respond({ ok: false, error: err.message }));
+    return true;
+  }
   if (msg.type === 'prk-pool-sync') {
     syncPoolOnce().then((r) => respond({ ok: true, ...r }), (err) => respond({ ok: false, error: err.message }));
     return true;
@@ -177,11 +199,17 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   return true; // answer asynchronously
 });
 
-chrome.runtime.onInstalled.addListener(() => chrome.alarms.create('prk-refresh', { periodInMinutes: 720 }));
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.alarms.create('prk-refresh', { periodInMinutes: 720 });
+  // A just-updated copy no longer needs the notice.
+  chrome.storage.local.remove('update');
+});
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== 'prk-refresh') return;
   const { mlb, history, pool } = await chrome.storage.local.get(['mlb', 'history', 'pool']);
   if (mlb && Date.now() - mlb.updatedAt > WEEK) syncOnce().catch(() => {});
   if (pool && Date.now() - pool.at > WEEK) syncPoolOnce().catch(() => {});
+  const { update } = await chrome.storage.local.get('update');
+  if (!update || Date.now() - update.at > 864e5) checkUpdate().catch(() => {});
   if (history && history.source === 'GitHub' && Date.now() - history.updatedAt > WEEK) syncHistory(true).catch(() => {});
 });

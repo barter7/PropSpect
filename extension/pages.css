@@ -173,4 +173,10 @@ ul.results li.has-history { cursor: pointer; }
 ul.results li.has-history:hover { border-color: var(--muted); }
 ul.results li.muted { text-align: center; }
 ul.results .prk-chart { margin: 8px 0 4px; }
-img.mark { background: none; display: block; }
+img.mark { background: none; display: block; width: 38px; height: 38px; }
+
+/* update notice */
+.update { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); border: 1px solid var(--line); font-size: 13px; }
+.update b { color: var(--warn); }
+[hidden] { display: none !important; }

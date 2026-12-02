@@ -45,6 +45,7 @@ const HISTORY = {
   'Rankings/fangraphs/2025r.csv': HEAD + 'Dario Vance,PIT,SS,12,1,60,2021,sa1\nJ.J. Okafor,STL,2B,,6,45,2024,sa2\n',
   'Rankings/fangraphs/2025u.csv': HEAD + 'Dario Vance,PIT,SS,2,1,60,2021,9001\nJ.J. Okafor,STL,2B,,4,45+,2024,sa2\n',
   'Rankings/README.md': 'not a ranking file',
+  'extension/manifest.json': JSON.stringify({ version: '9.9.9' }), // a newer version in the repository
   // Another user's shared sales: one listing this browser also saves, and one it doesn't.
   'Sales/sales-2026-11-25-abcde.csv': 'sold_date,player,team,pos,price,currency,format,title,url,item_id,saved_at\n' +
     '2026-11-20,Dario Vance,PIT,SS,1234.56,$,Auction,2025 Bowman Chrome 1st Dario Vance Auto /99 PSA 10,https://www.ebay.com/itm/356000000001,356000000001,2026-11-24T00:00:00Z\n' +
@@ -247,6 +248,14 @@ const HISTORY = {
       await mgr.locator('#sales').scrollIntoViewIfNeeded();
       await mgr.screenshot({ path: process.argv[3], fullPage: false });
     }
+    // Update notice: the repository holds a newer version.
+    await mgr.goto(`chrome-extension://${id}/options.html?manual`);
+    assert.ok(await mgr.locator('#update').isHidden());
+    await mgr.evaluate(() => new Promise((ok) => chrome.runtime.sendMessage({ type: 'prk-update-check' }, ok)));
+    await mgr.waitForFunction(() => !document.getElementById('update').hidden);
+    assert.match(await mgr.locator('#update').innerText(), /PropSpector 9\.9\.9 is available\. You have \d+\.\d+\.\d+\./);
+    assert.strictEqual(await mgr.locator('#update-link').getAttribute('href'), 'https://github.com/barter7/PropSpect/archive/refs/heads/main.zip');
+
     // Shared sales: loading the repository's Sales/ folder adds the listing this browser didn't have.
     await mgr.goto(`chrome-extension://${id}/options.html?manual`);
     await mgr.click('#pool-sync');

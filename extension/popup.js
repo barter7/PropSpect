@@ -41,7 +41,9 @@ function search() {
 }
 
 function draw() {
-  chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales'], ({ mlb, fg, history: h, enabled, saveSales, sales }) => {
+  chrome.storage.local.get(['mlb', 'fg', 'history', 'enabled', 'saveSales', 'sales', 'update'], ({ mlb, fg, history: h, enabled, saveSales, sales, update }) => {
+    $('update').hidden = !(update && update.available && update.latest !== chrome.runtime.getManifest().version);
+    if (update) $('update-version').textContent = update.latest;
     history = h || null;
     historyIndex = ProspectHistory.indexHistory(history);
     players = ProspectMatch.combine(mlb, fg);
@@ -66,6 +68,7 @@ $('q').addEventListener('input', search);
 $('enabled').addEventListener('change', (e) => chrome.storage.local.set({ enabled: e.target.checked }));
 $('saveSales').addEventListener('change', (e) => chrome.storage.local.set({ saveSales: e.target.checked }));
 $('open').addEventListener('click', () => chrome.runtime.openOptionsPage());
+$('update-open').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('download').addEventListener('click', () => {
   chrome.storage.local.get(['sales', 'history', 'mlbSnaps', 'listDates'], ({ sales, history: h, mlbSnaps, listDates }) => {
     const ctx = { history: h || null, mlbSnaps: mlbSnaps || null, overrides: listDates || {} };

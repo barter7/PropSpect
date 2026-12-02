@@ -1,7 +1,8 @@
 # Chrome Web Store listing: PropSpector
 
 Everything the Chrome Web Store developer dashboard asks for, ready to paste.
-Upload `dist/propspector-<version>.zip` (built with `python3 tools/package-extension.py`).
+Upload `dist/propspector-<version>-store.zip` (built with `python3 tools/package-extension.py`; it leaves out the
+manifest's `key`, which the store does not accept).
 
 ## Store listing
 

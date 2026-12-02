@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws PropSpector's icons (extension/icons/icon16/32/48/128.png) and the store's promo tile.
-The mark: a green tile with "PS" and a gold prospector's pickaxe. At 16px only the pickaxe fits.
+The mark: the SZN logo with a gold prospector's pickaxe on a light tile. At 16px only the pickaxe fits.
 Run from the repository root: python3 tools/draw-icons.py"""
 import math
 from PIL import Image, ImageDraw, ImageFont
@@ -45,20 +45,30 @@ def pickaxe(d, cx, cy, size, angle_deg=-45, handle=WOOD, head=GOLD):
     d.ellipse([top[0] - e, top[1] - e, top[0] + e, top[1] + e], fill=head)
 
 
+TILE = (251, 250, 246, 255)      # off-white, so all four logo colours show
+EDGE = (214, 218, 210, 255)
+HANDLE_DARK = (110, 78, 44, 255)  # wood that reads on the light tile
+LOGO = 'store/source/szn-logo.png'
+
+
 def icon(size):
     s = size * 8
     img = Image.new('RGBA', (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     pad = round(s * 0.04)
-    d.rounded_rectangle([pad, pad, s - pad, s - pad], radius=round(s * 0.22), fill=GREEN)
+    d.rounded_rectangle([pad, pad, s - pad, s - pad], radius=round(s * 0.22), fill=TILE,
+                        outline=EDGE, width=max(1, round(s * 0.025)))
     if size <= 16:
-        pickaxe(d, s * 0.44, s * 0.58, s * 0.66, -45, handle=WHITE, head=GOLD)
-    else:
-        pickaxe(d, s * 0.56, s * 0.43, s * 0.48, -45)
-        font = ImageFont.truetype(BOLD, round(s * 0.36))
-        box = d.textbbox((0, 0), 'PS', font=font)
-        w, h = box[2] - box[0], box[3] - box[1]
-        d.text((s * 0.12 - box[0], s * 0.88 - h - box[1]), 'PS', font=font, fill=WHITE)
+        # Too small for the SZN logo: the pickaxe alone.
+        pickaxe(d, s * 0.46, s * 0.56, s * 0.70, -45, handle=HANDLE_DARK, head=GOLD)
+        return img.resize((size, size), Image.LANCZOS)
+    pickaxe(d, s * 0.60, s * 0.36, s * 0.42, -45, handle=HANDLE_DARK, head=GOLD)
+    # The SZN logo across the lower part of the tile, in front of the pickaxe handle.
+    logo = Image.open(LOGO).convert('RGBA')
+    lw = round(s * 0.86)
+    lh = round(logo.size[1] * lw / logo.size[0])
+    logo = logo.resize((lw, lh), Image.LANCZOS)
+    img.alpha_composite(logo, (round((s - lw) / 2), round(s * 0.92 - lh)))
     return img.resize((size, size), Image.LANCZOS)
 
 

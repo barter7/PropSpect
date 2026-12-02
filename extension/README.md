@@ -13,12 +13,28 @@ It has no build step. Historical ranking files live in `../Rankings/`.
 
 ## Install
 
-1. Download this repository (**Code > Download ZIP** on GitHub), unzip it, and find the `extension/` folder.
+1. Download `propspector-<version>-install.zip` and unzip it somewhere you'll
+   keep it (for example `Documents/propspector`).
 2. Open `chrome://extensions`, switch on **Developer mode**, choose
-   **Load unpacked**, and pick the folder.
-3. Click the extension's icon, then **Open settings**. The first time it opens
-   it loads MLB Pipeline and the FanGraphs history by itself; then follow the
-   remaining steps under **Getting started** on the Overview.
+   **Load unpacked**, and pick the `propspector` folder.
+3. Click PropSpector in the toolbar, then **Open settings**. The first time it
+   opens it loads MLB Pipeline, the FanGraphs history and shared sales by
+   itself; then follow **Getting started** on the Overview.
+
+## Updating
+
+Don't remove PropSpector to update it: removing it deletes its saved sales.
+
+- The popup and settings page say when a newer version is in the repository
+  (checked daily) and link to it.
+- Copy the new files over your `propspector` folder, then press the reload ↻
+  on PropSpector's card in `chrome://extensions`.
+- Or **Load unpacked** the new folder wherever it is: the manifest's fixed
+  `key` gives every copy the same extension ID
+  (`pnjbcijckbhkfdhodhlbknikggbnpfmn`), so Chrome replaces the old one in
+  place and keeps your data.
+
+Once it is on the Chrome Web Store, Chrome updates it by itself.
 
 ## Where things are
 
@@ -174,8 +190,10 @@ handful.
 ## Publishing
 
 `store/` holds the Chrome Web Store listing text, privacy policy, screenshots
-and promo tile; `python3 tools/package-extension.py` builds the upload zip in
-`dist/`, and `python3 tools/draw-icons.py` redraws the icons.
+and promo tile. `python3 tools/package-extension.py` builds both zips in
+`dist/`: `-store.zip` for the Web Store (without the fixed `key`, since the
+store assigns its own ID) and `-install.zip` for Load unpacked.
+`python3 tools/draw-icons.py` redraws the icons from `store/source/szn-logo.png`.
 
 ## Matching
 
