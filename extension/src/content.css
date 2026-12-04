@@ -1,0 +1,61 @@
+.prk-panel {
+  display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; max-width: 640px;
+  margin: 8px 0 6px; padding: 10px 12px; border-radius: 12px; text-align: left;
+  background: #f6f8f5; border: 1.5px solid #cfd8d0; box-shadow: 0 1px 3px rgba(23, 32, 27, 0.10);
+  font: 700 13.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: #17201b; letter-spacing: 0.01em;
+}
+.prk-brand { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5d6862; }
+.prk-badge {
+  display: flex; flex-direction: column; gap: 5px; cursor: default; white-space: nowrap; text-decoration: none;
+}
+.prk-badge + .prk-badge { padding-top: 8px; border-top: 1px solid #dfe5de; }
+.prk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.prk-name { font-size: 14px; font-weight: 800; margin-right: 4px; color: #17201b; }
+.prk-range-word { width: 34px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5d6862; }
+.prk-chip.prk-mini { padding: 3px 7px; border-radius: 6px; box-shadow: none; }
+.prk-chip.prk-mini b { font-size: 12px; }
+.prk-chip.prk-mini .prk-chip-label { font-size: 10px; }
+.prk-chip {
+  display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 9px; border-radius: 7px;
+  color: #ffffff; background: #64748b; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.prk-chip b { font-weight: 800; font-size: 14px; }
+.prk-chip-label { font-weight: 600; font-size: 11.5px; opacity: 0.88; text-transform: uppercase; letter-spacing: 0.04em; }
+.prk-tier1 { background: #b7791f; }   /* elite: Top 10, club top 3, 60+ FV */
+.prk-tier2 { background: #1f7a4d; }   /* strong: Top 50, club top 10, 50-55 FV */
+.prk-tier3 { background: #2563a8; }   /* solid: Top 100, club top 20, 45-45+ FV */
+.prk-tier4 { background: #64748b; }   /* fringe */
+.prk-tier0 { background: #e5e7eb; color: #4b5563; box-shadow: none; }   /* not ranked */
+.prk-tier-2 { background: #3b3f5c; }   /* former prospect */
+.prk-tier-1 { background: #ffffff; color: #17201b; box-shadow: inset 0 0 0 1.5px #c9cfca; }   /* position */
+.prk-card {
+  position: fixed; z-index: 2147483647; width: 372px; padding: 14px 16px 12px; box-sizing: border-box;
+  background: #ffffff; color: #17201b; border: 1px solid #dfe2dc; border-top: 3px solid #1f6a48; border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(23, 32, 27, 0.18); text-align: left; white-space: normal;
+  font: 12.5px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: normal;
+}
+.prk-card-name { font-size: 15px; font-weight: 700; margin-bottom: 6px; color: #17201b; }
+.prk-card-line { color: #17201b; }
+.prk-card-label { color: #5d6862; font-weight: 600; }
+.prk-card-sales { margin-top: 4px; padding: 5px 8px; border-radius: 6px; background: #e3efe8; color: #1f6a48; font-weight: 600; }
+.prk-card .prk-chart { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dfe2dc; }
+.prk-card-foot { margin-top: 8px; color: #5d6862; font-size: 11px; }
+.prk-toast {
+  position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: 380px; max-width: calc(100vw - 32px);
+  padding: 10px 12px 10px 14px; border-radius: 10px; box-sizing: border-box;
+  background: #ffffff; color: #17201b; border: 1px solid #dfe2dc; border-left: 4px solid #8a948f;
+  box-shadow: 0 10px 30px rgba(23, 32, 27, 0.18); font: 600 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.prk-toast[data-state="busy"] { border-left-color: #a9701c; }
+.prk-toast[data-state="done"] { border-left-color: #1f6a48; }
+.prk-toast[data-state="none"] { border-left-color: #8a948f; font-weight: 500; }
+.prk-toast-top { display: flex; gap: 8px; align-items: flex-start; }
+.prk-toast-msg { flex: 1; }
+.prk-toast button { font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; border-radius: 6px; }
+.prk-toast-x { border: 0; background: none; color: #5d6862; font-size: 18px !important; padding: 0 4px; }
+.prk-toast-more { margin-top: 6px; padding: 4px 9px; border: 1px solid #dfe2dc; background: #f6f5f1; color: #1f6a48; }
+.prk-toast-list { margin: 8px 0 0; padding: 0 0 0 18px; max-height: 260px; overflow: auto; font-weight: 400; font-size: 12px; }
+.prk-toast-list li { padding: 4px 0; border-top: 1px solid #eef0ec; }
+.prk-toast-list li button { margin-left: 6px; padding: 2px 7px; border: 1px solid #e3b4ae; background: #fff; color: #b3261e; }
+.prk-toast [hidden] { display: none !important; }
+.prk-panel.prk-in-card { margin: 4px 12px 12px; max-width: none; }

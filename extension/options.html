@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PropSpector settings</title>
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body class="options">
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <img class="mark" src="icons/icon128.png" alt="" aria-hidden="true">
+      <div><div class="brand-name">PropSpector</div><div class="brand-sub" id="version"></div></div>
+    </div>
+    <nav aria-label="Sections">
+      <a href="#overview" class="on">Overview</a>
+      <a href="#rankings">Rankings <span class="count" id="nav-rankings"></span></a>
+      <a href="#sales">Sold prices <span class="count" id="nav-sales"></span></a>
+      <a href="#dates">Ranks on sale dates</a>
+      <a href="#settings">Settings</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="update" id="update" hidden>
+      <span><b>PropSpector <span id="update-version"></span> is available.</b> You have <span id="update-current"></span>.
+        Unzip the download, copy its <code>extension</code> folder's files over your PropSpector folder, then press ↻ on PropSpector in <code>chrome://extensions</code>. Your saved sales and rankings stay.
+        Never press Remove: that deletes them. <a href="#" id="update-backup">Download a backup first</a> to be safe.</span>
+      <a class="btn primary" id="update-link" target="_blank" rel="noopener">Download</a>
+    </div>
+    <!-- ================= Overview ================= -->
+    <section class="section" id="overview">
+      <div class="section-head">
+        <h2>Overview</h2>
+        <p>Prospect rankings on every eBay card listing, and a log of what cards of ranked players sell for.</p>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">MLB Pipeline</span><span class="pill off" id="mlb-pill">Not synced</span></div>
+          <div class="stat-value" id="mlb-count">—</div>
+          <div class="stat-note" id="mlb-note">Top 100 and every club's Top 30</div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">FanGraphs</span><span class="pill off" id="fg-pill">Not loaded</span></div>
+          <div class="stat-value" id="fg-count">—</div>
+          <div class="stat-note" id="fg-note">The Board, with yearly history</div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">Sold prices</span><span class="pill off" id="sales-pill">None yet</span></div>
+          <div class="stat-value" id="sales-count-big">—</div>
+          <div class="stat-note" id="sales-note">Saved from eBay's Sold results</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Getting started</h3>
+        <ol class="steps" id="steps">
+          <li id="step-mlb"><span class="dot" data-n="1"></span>
+            <div class="step-text"><b>Sync MLB Pipeline</b><span>The current Top 100 and all 30 club lists. Loads when this page first opens, then refreshes weekly.</span></div>
+            <button class="primary" id="step-mlb-go">Sync now</button></li>
+          <li id="step-fg"><span class="dot" data-n="2"></span>
+            <div class="step-text"><b>Load FanGraphs history</b><span>Every yearly Report and Updated list from the PropSpect repository on GitHub, for FV and the history charts. Loads when this page first opens, then refreshes weekly.</span></div>
+            <button id="step-fg-go">Load</button></li>
+          <li id="step-sales"><span class="dot" data-n="3"></span>
+            <div class="step-text"><b>Browse eBay's Sold results</b><span>Turn on <i>Sold items</i> in eBay's filters. Ranked players' sales are saved as each page loads; a note in the corner says when a page is done.</span></div>
+            <a class="btn" href="https://www.ebay.com/sch/i.html?_nkw=1st+bowman+auto&amp;LH_Sold=1&amp;LH_Complete=1" target="_blank" rel="noopener">Open eBay</a></li>
+          <li id="step-csv"><span class="dot" data-n="4"></span>
+            <div class="step-text"><b>Send sales to the dashboard</b><span>Download the CSV, then in the Prospect Board dashboard open Sources and replace the <i>Sold prices</i> file.</span></div>
+            <button id="step-csv-go" disabled>Download CSV</button></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= Rankings ================= -->
+    <section class="section" id="rankings">
+      <div class="section-head">
+        <h2>Rankings</h2>
+        <p>Badges on eBay combine both sources. Either one works on its own.</p>
+      </div>
+      <div class="two">
+        <div class="card">
+          <div class="card-head">
+            <div><h3>MLB Pipeline</h3><p class="small muted" id="mlb-current">Not synced yet.</p></div>
+          </div>
+          <div class="row">
+            <button class="primary" id="sync">Sync now</button>
+            <button class="quiet" id="mlb-clear">Clear</button>
+          </div>
+          <p class="status" id="sync-status" role="status"></p>
+          <details class="help" id="mlb-errors" hidden><summary>Pages that could not be read</summary><p id="mlb-errors-list"></p></details>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h3>FanGraphs history</h3><p class="small muted" id="hist-current">No history loaded yet.</p></div>
+          </div>
+          <div class="row">
+            <button class="primary" id="hist-sync">Load from GitHub</button>
+            <label class="btn" for="hist-files">Load files…</label>
+            <input type="file" id="hist-files" accept=".csv,text/csv" multiple hidden>
+            <button class="quiet" id="hist-clear">Clear</button>
+          </div>
+          <p class="status" id="hist-status" role="status"></p>
+          <details class="help"><summary>How history files are named</summary>
+            <p>One or two files a year from The Board's <b>Export Data</b>: <code>2025r.csv</code> (Report, the baseline list)
+               and <code>2025u.csv</code> (Updated, the mid-season revision). The newest list for each club becomes the
+               FanGraphs part of the badge. Past MLB Pipeline lists in <code>Rankings/mlb-pipeline/</code> load with them.</p></details>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h3>FanGraphs list in use</h3><p class="small muted" id="fg-current">Nothing loaded yet.</p></div>
+          <button class="quiet" id="fg-clear">Clear</button>
+        </div>
+        <details class="help"><summary>Import a single list instead of the history</summary>
+          <p>On The Board, use <b>Export Data</b> and load the CSV here. Hitters and pitchers export separately: select both
+             files at once, or load one and then add the other. Columns used: <code>Name</code>, <code>Org</code>,
+             <code>Pos</code>, <code>Top 100</code>, <code>Org Rk</code>, <code>FV</code>.</p>
+          <div class="row" style="margin-top:10px">
+            <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" multiple>
+          </div>
+          <details class="help" style="margin-top:8px"><summary>Or paste a CSV or a plain list</summary>
+            <textarea id="text" placeholder="Name,Org,Pos,Top 100,Org Rk,FV&#10;..."></textarea>
+          </details>
+          <div class="row" style="margin-top:10px">
+            <button class="primary" id="save" disabled>Replace list</button>
+            <button id="add" disabled>Add to list</button>
+            <span class="status" id="status" role="status"></span>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h3 id="preview-title">Combined rankings</h3><p class="small muted">Every ranked player the badges can show.</p></div>
+          <input type="search" id="preview-q" placeholder="Find a player or club" style="max-width:240px" aria-label="Find a player or club">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Player</th><th>Club</th><th>Pos</th><th class="r">MLB</th><th class="r">MLB club</th><th class="r">FG FV</th><th class="r">FG</th><th class="r">FG club</th></tr></thead>
+            <tbody id="preview"></tbody>
+          </table>
+        </div>
+        <p class="small muted" id="preview-more"></p>
+      </div>
+    </section>
+
+    <!-- ================= Sold prices ================= -->
+    <section class="section" id="sales">
+      <div class="section-head">
+        <h2>Sold prices</h2>
+        <p id="sales-current">No sold listings saved yet.</p>
+        <p class="small muted" id="sales-backup"></p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="row">
+            <button class="primary" id="sales-download" disabled>Download CSV</button>
+            <label class="btn" for="sales-restore" title="Load a CSV you downloaded from PropSpector earlier. Your sales come back as yours.">Restore my backup…</label>
+            <input type="file" id="sales-restore" accept=".csv,text/csv" multiple hidden>
+            <span class="status" id="sales-status" role="status"></span>
+          </div>
+          <input type="search" id="sales-q" placeholder="Filter by player, card or club" style="max-width:260px" aria-label="Filter sales">
+        </div>
+        <div class="empty" id="sales-empty">Nothing here yet. Browse eBay with the <b>Sold items</b> filter on and sales of ranked players appear here.</div>
+        <div class="table-wrap" id="sales-wrap" hidden>
+          <table>
+            <thead><tr><th class="nowrap">Sold</th><th>Player</th><th class="r">Price</th><th>Card</th><th>Format</th><th>Ranked then</th><th>Listing</th><th></th></tr></thead>
+            <tbody id="sales-rows"></tbody>
+          </table>
+        </div>
+        <p class="small muted" id="sales-more"></p>
+        <details class="help"><summary>What is saved, and what is left out</summary>
+          <ul>
+            <li>Each sold listing that names a ranked player: date, price, shipping, format, bids, title and link.</li>
+            <li>The card, read from the title: product, 1st Bowman, autograph, parallel, numbering, grading company and grade, and whether it is a lot or break.</li>
+            <li>The player's FanGraphs FV and ranks, and MLB Pipeline ranks, as of the sale date.</li>
+            <li>On a <i>Best Offer</i> sale eBay shows only the asking price, so those are marked (*) and left out of medians.</li>
+          </ul></details>
+      </div>
+    
+
+    <div class="card" id="pool-card">
+      <div class="card-head">
+        <div><h3>Shared sales</h3>
+          <p class="small muted" id="pool-current">Everyone's shared sales, pooled in the PropSpect repository's <code>Sales/</code> folder.</p></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="pool-sync">Load shared sales</button>
+        <button id="pool-share">Share my sales</button>
+        <label class="btn" for="pool-file">Add someone else's CSV…</label>
+        <input type="file" id="pool-file" accept=".csv,text/csv" multiple hidden>
+      </div>
+      <p class="status" id="pool-status" role="status"></p>
+      <details class="help"><summary>How sharing works</summary>
+        <ul>
+          <li><b>Load shared sales</b> reads every CSV in the repository's <code>Sales/</code> folder and adds the listings you don't already have. It also runs on its own each week.</li>
+          <li><b>Share my sales</b> downloads only the sales this browser saved itself, then opens GitHub's upload page for <code>Sales/</code>: drop the file there and commit. You need write access to the repository; without it GitHub offers to send a pull request instead.</li>
+          <li><b>Add someone else's CSV</b> adds a friend's downloaded sales file without GitHub. Their sales count as shared, not yours, so <b>Share my sales</b> leaves them out.</li>
+          <li>Listings are matched by eBay item and player, so a sale shared by several people counts once.</li>
+          <li>The repository is public, so shared sales can be read by anyone.</li>
+        </ul></details>
+    </div>
+  </section>
+
+    <!-- ================= Ranks on sale dates ================= -->
+    <section class="section" id="dates">
+      <div class="section-head">
+        <h2>Ranks on sale dates</h2>
+        <p>Each sale gets the rankings that were current on the day it sold. A list counts from the date below.</p>
+      </div>
+      <div class="card">
+        <p class="small muted" id="dates-current"></p>
+        <div class="table-wrap" id="dates-wrap" hidden>
+          <table>
+            <thead><tr><th>List</th><th>Counts from</th><th></th></tr></thead>
+            <tbody id="dates-rows"></tbody>
+          </table>
+        </div>
+        <details class="help"><summary>Why these dates are estimates</summary>
+          <p>FanGraphs releases a year's Report club by club over the off-season and the Updated list in mid-season,
+             so the defaults (January 1 and August 1) are approximate: change any you know. MLB lists named by a day
+             were read that day. Past years' MLB lists are the preseason versions; MLB.com keeps no mid-season ones.</p></details>
+      </div>
+    </section>
+
+    <!-- ================= Settings ================= -->
+    <section class="section" id="settings">
+      <div class="section-head"><h2>Settings</h2></div>
+      <div class="two">
+        <div class="card">
+          <h3>On eBay</h3>
+          <div>
+            <label class="switch"><span class="switch-text">Show ranking badges<small>Next to listing titles, with a hover card.</small></span><input type="checkbox" id="opt-enabled"></label>
+            <label class="switch"><span class="switch-text">Save sold prices<small>While you browse eBay's Sold results.</small></span><input type="checkbox" id="opt-save"></label>
+          </div>
+        </div>
+        <div class="card">
+          <h3>History source</h3>
+          <p class="small muted">Where <b>Load from GitHub</b> reads the yearly files: a repository's <code>Rankings/</code> folder.</p>
+          <div class="row">
+            <label class="field" style="flex:2">Repository<input type="text" id="opt-repo" placeholder="barter7/PropSpect" spellcheck="false"></label>
+            <label class="field" style="flex:1">Branch<input type="text" id="opt-ref" placeholder="main" spellcheck="false"></label>
+          </div>
+          <div class="row"><button id="opt-source-save">Save</button><span class="status" id="opt-source-status" role="status"></span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Saved sales</h3><p class="small muted">Removing them cannot be undone. Download the CSV first if you want to keep them.</p></div>
+          <button class="danger" id="sales-clear" disabled>Remove all saved sales</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="src/match.js"></script>
+<script src="src/parse.js"></script>
+<script src="src/history.js"></script>
+<script src="src/asof.js"></script>
+<script src="src/cards.js"></script>
+<script src="src/sales.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

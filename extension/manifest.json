@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "PropSpector",
+  "version": "1.5.2",
+  "description": "Shows MLB Pipeline and FanGraphs prospect rankings on eBay and 130point card listings, and logs sold prices shared across users.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PropSpector",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.ebay.com/*",
+        "*://*.ebay.ca/*",
+        "*://*.ebay.co.uk/*",
+        "*://130point.com/*",
+        "*://*.130point.com/*"
+      ],
+      "js": [
+        "src/match.js",
+        "src/history.js",
+        "src/chart.js",
+        "src/cards.js",
+        "src/sales.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css",
+        "src/chart.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": [
+    "https://www.mlb.com/*",
+    "https://api.github.com/*",
+    "https://raw.githubusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzVz8tuvqh1QkOS60rlP1cx6Z7DnQXLNxBXuXGHn8S7sDV8ratUga+fjjEPxjBHmXQyc2a30nOyViFtqMfh1o2bpgwwd+Du+69ZmCEIR1FBl8apHXSdCkc0h2fKNlYri3NyRqPfPi77VW3Yck4+5lzU7wAljuo6bzeNr9bYK2PUOQivkfyfa+BEBge1pe7Egt4TYbUC4gsRXMFkxAhp8yChANW/TH+7DLUqhWWLgTSRD1gwH9YYQJndC7ay2lcvzGsEyp6CGoprHfp/UpOKR8aUdZRzBMESM5aTQs1djIzK5pND4I/tHMMy/TP+OGV3TARfBmHfZ7l1LVRvnTHYXOIQIDAQAB"
+}

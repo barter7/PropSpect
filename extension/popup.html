@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PropSpector</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="src/chart.css">
+</head>
+<body class="popup">
+<div class="pop">
+  <header class="pop-head">
+    <div class="brand">
+      <img class="mark" src="icons/icon128.png" alt="" aria-hidden="true">
+      <div><div class="brand-name">PropSpector</div><div class="brand-sub">Rankings and sold prices on eBay</div></div>
+    </div>
+    <span class="pill off" id="ready">Not set up</span>
+  </header>
+  <div class="pop-body">
+    <div class="update" id="update" hidden><span><b>Version <span id="update-version"></span> is available.</b></span>
+      <button id="update-open">How to update</button></div>
+    <div class="pop-status" id="current">
+      <div><span>MLB Pipeline</span><span id="st-mlb">Not synced</span></div>
+      <div><span>FanGraphs</span><span id="st-fg">Not loaded</span></div>
+      <div><span>Sold prices</span><span id="st-sales">None saved</span></div>
+    </div>
+    <div class="pop-toggles">
+      <label class="switch"><span class="switch-text">Show badges on eBay</span><input type="checkbox" id="enabled"></label>
+      <label class="switch"><span class="switch-text">Save sold prices <small id="sales-count"></small></span><input type="checkbox" id="saveSales"></label>
+    </div>
+    <input type="search" id="q" placeholder="Look up a player" aria-label="Look up a player" autofocus>
+    <ul class="results" id="results"></ul>
+    <div class="pop-foot">
+      <button id="download" disabled>Download sold CSV</button>
+      <button class="primary" id="open">Open settings</button>
+    </div>
+  </div>
+</div>
+<script src="src/match.js"></script>
+<script src="src/history.js"></script>
+<script src="src/chart.js"></script>
+<script src="src/asof.js"></script>
+<script src="src/cards.js"></script>
+<script src="src/sales.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
